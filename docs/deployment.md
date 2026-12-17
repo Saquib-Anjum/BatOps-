@@ -1,0 +1,72 @@
+# Phase 1 development
+
+Work from the repository root. Use Node 22.24 or a compatible Node 24/26 release and pnpm 10.32.1. Use one job at a time. No production deployment is configured.
+
+## Windows web
+
+If pnpm is missing, bootstrap it for this checkout in PowerShell.
+
+```powershell
+npm.cmd install --prefix .tools --cache .tools/cache pnpm@10.32.1
+$env:Path="$PWD\.tools\node_modules\.bin;$env:Path"
+pnpm.cmd install --frozen-lockfile
+if (!(Test-Path apps/web/.env)) { Copy-Item apps/web/.env.example apps/web/.env }
+pnpm.cmd dev:web
+```
+
+Use http://localhost:5173. Only VITE_API_URL belongs in the web environment. In a separate authorized terminal, after starting the API, forward loopback and verify availability.
+
+```powershell
+ssh -N -o ExitOnForwardFailure=yes -L 5000:127.0.0.1:5000 hackathon
+```
+
+```powershell
+curl.exe http://localhost:5000/api/health
+curl.exe http://localhost:5000/api/ready
+```
+
+## Ubuntu API
+
+Only after authorization and synchronization of this branch, inspect the checkout, available memory, swap and disk before installing. Leave ~/switch alone. Keep port 5000 private.
+
+```bash
+cd ~/hackathon
+git status -sb
+git remote -v
+free -h
+df -h .
+node -v
+pnpm -v
+pnpm install --frozen-lockfile
+umask 077
+test -e apps/api/.env || cp apps/api/.env.example apps/api/.env
+chmod 600 apps/api/.env
+```
+
+Set DATABASE_URL to the Neon development project's pooled PostgreSQL URL and DIRECT_DATABASE_URL to its direct URL with TLS. Use the Neon connection strings as issued. Set BETTER_AUTH_SECRET to a unique random secret. On a fresh template generate it in place once.
+
+```bash
+sed -i "s/^BETTER_AUTH_SECRET=$/BETTER_AUTH_SECRET=$(openssl rand -hex 32)/" apps/api/.env
+```
+
+For optional GitHub login set both GitHub client variables using an OAuth App with homepage http://localhost:5173 and callback http://localhost:5000/api/auth/callback/github. This grants no BatOps repository management authorization. Do not place secrets in browser variables, commits or logs.
+
+The API reads apps/api/.env via Node. Prisma runs from packages/database and loads the same file via prisma.config.ts. Existing process variables take precedence. Check the direct target before applying committed migrations.
+
+```bash
+pnpm db:generate
+pnpm db:migrate
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm dev:api
+```
+
+For future schema changes use `pnpm db:dev --name change_name` only on a disposable development branch with shadow database permissions. Never accept a reset on shared data.
+
+## Verification and recovery
+
+Visit /dashboard in a private window. Expect /login. Create a test account, reload the dashboard, sign out and verify that /api/dashboard/overview returns 401. Sign back in, check the same account and repeat in an independent browser. When configured, check the GitHub callback too.
+
+Stop each foreground process with Ctrl+C. Restart the API with `pnpm dev:api` or, after building, `pnpm --filter @batops/api start`. Reopen the tunnel and check both probes. A 503 from readiness indicates database connectivity trouble. Verify credentials and migration status before retrying. Restart the web process with `pnpm dev:web`. There is no worker, recovery engine or PM2 service in Phase 1.

@@ -1,0 +1,29 @@
+{
+  "name": "@batops/root",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:web": "pnpm --filter @batops/web dev",
+    "dev:api": "pnpm --filter @batops/api dev",
+    "dev:worker": "node -e \"console.error('Worker unavailable until Phase 4');process.exit(1)\"",
+    "lint": "biome check apps packages",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --maxWorkers=1",
+    "build": "pnpm typecheck && pnpm --filter @batops/api build && pnpm --filter @batops/web build",
+    "db:generate": "pnpm --filter @batops/database exec prisma generate",
+    "db:migrate": "pnpm --filter @batops/database exec prisma migrate deploy",
+    "db:dev": "pnpm --filter @batops/database exec prisma migrate dev"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "tsx": "4.23.16",
+    "vitest": "5.1.2",
+    "typescript": "5.9.3",
+    "@types/node": "22.20.8"
+  },
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": "^22.12 || >=24"
+  }
+}
