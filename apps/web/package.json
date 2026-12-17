@@ -1,0 +1,22 @@
+{
+  "name": "@batops/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173 --strictPort",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.8",
+    "zod": "4.6.7",
+    "better-auth": "1.7.30",
+    "@batops/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "vite": "8.4.4"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "@batops/shared",
+  "private": true,
+  "type": "module",
+  "scripts": {},
+  "dependencies": {},
+  "devDependencies": {},
+  "exports": "./src/index.ts"
+}

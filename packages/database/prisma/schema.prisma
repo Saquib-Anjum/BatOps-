@@ -1,0 +1,319 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  repositories  Repository[]
+  integrations  Integration[]
+  settings      UserSettings?
+  patrols       Patrol[]
+  reports       MorningReport[]
+  id            String          @id
+  name          String
+  email         String          @unique
+  emailVerified Boolean         @default(false)
+  image         String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+}
+
+model Session {
+  id        String   @id
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+enum State {
+  DRAFT
+  QUEUED
+  MONITORING
+  INCIDENT_DETECTED
+  INVESTIGATING
+  GENERATING_FIX
+  TESTING
+  QUALITY_CHECK
+  CREATING_PR
+  COMPLETED
+  FAILED
+  PAUSED
+  NEEDS_REVIEW
+  CANCELLED
+}
+
+enum Severity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model Repository {
+  id                 String          @id @default(uuid())
+  userId             String
+  user               User            @relation(fields: [userId], references: [id])
+  githubRepositoryId String?
+  owner              String
+  name               String
+  fullName           String
+  defaultBranch      String          @default("main")
+  healthCheckUrl     String?
+  testCommand        String          @default("pnpm test")
+  buildCommand       String          @default("pnpm build")
+  sonarProjectKey    String?
+  monitoringEnabled  Boolean         @default(false)
+  createdAt          DateTime        @default(now())
+  patrols            Patrol[]
+  incidents          Incident[]
+  prs                PullRequest[]
+  quality            QualityReport[]
+
+  @@unique([userId, fullName])
+  @@unique([userId, githubRepositoryId])
+  @@unique([id, userId])
+}
+
+model Integration {
+  id        String @id @default(uuid())
+  userId    String
+  user      User   @relation(fields: [userId], references: [id])
+  provider  String
+  secretRef String
+  status    String
+
+  @@unique([userId, provider])
+}
+
+model Patrol {
+  id                 String              @id @default(uuid())
+  userId             String
+  user               User                @relation(fields: [userId], references: [id])
+  repositoryId       String
+  repository         Repository          @relation(fields: [repositoryId, userId], references: [id, userId])
+  status             State               @default(DRAFT)
+  createdAt          DateTime            @default(now())
+  scheduledAt        DateTime?
+  startedAt          DateTime?
+  completedAt        DateTime?
+  durationMinutes    Int
+  monitoringInterval Int
+  maxRepairAttempts  Int
+  leaseOwner         String?
+  leaseUntil         DateTime?
+  heartbeatAt        DateTime?
+  incidents          Incident[]
+  executions         WorkflowExecution[]
+  events             ActivityEvent[]
+  report             MorningReport?
+
+  @@unique([id, repositoryId])
+  @@unique([id, userId])
+  @@index([userId, status])
+  @@index([status, scheduledAt])
+}
+
+model Incident {
+  id            String              @id @default(uuid())
+  patrolId      String
+  repositoryId  String
+  repository    Repository          @relation(fields: [repositoryId], references: [id])
+  patrol        Patrol              @relation(fields: [patrolId, repositoryId], references: [id, repositoryId])
+  title         String
+  description   String
+  severity      Severity
+  fingerprint   String
+  status        State               @default(INCIDENT_DETECTED)
+  rootCause     String?
+  affectedFiles String[]
+  repairPlan    Json?
+  detectedAt    DateTime            @default(now())
+  resolvedAt    DateTime?
+  executions    WorkflowExecution[]
+  attempts      RepairAttempt[]
+  prs           PullRequest[]
+
+  @@unique([patrolId, fingerprint])
+  @@unique([id, patrolId])
+  @@unique([id, repositoryId])
+}
+
+model WorkflowExecution {
+  id                 String           @id @default(uuid())
+  patrolId           String
+  patrol             Patrol           @relation(fields: [patrolId], references: [id])
+  incidentId         String?
+  incident           Incident?        @relation(fields: [incidentId, patrolId], references: [id, patrolId])
+  externalWorkflowId String?          @unique
+  status             State            @default(QUEUED)
+  currentStep        String?
+  retryCount         Int              @default(0)
+  checkpointRef      String?
+  createdAt          DateTime         @default(now())
+  startedAt          DateTime?
+  completedAt        DateTime?
+  steps              AgentExecution[]
+  events             ActivityEvent[]
+  attempts           RepairAttempt[]
+  quality            QualityReport[]
+
+  @@unique([id, patrolId])
+  @@index([patrolId, status])
+}
+
+model AgentExecution {
+  id                  String            @id @default(uuid())
+  workflowExecutionId String
+  workflow            WorkflowExecution @relation(fields: [workflowExecutionId], references: [id])
+  agentName           String
+  status              State
+  sanitizedInput      Json?
+  sanitizedOutput     Json?
+  sanitizedError      String?
+  startedAt           DateTime          @default(now())
+  completedAt         DateTime?
+
+  @@index([workflowExecutionId])
+}
+
+model ActivityEvent {
+  id                  String             @id @default(uuid())
+  sequence            Int                @unique @default(autoincrement())
+  patrolId            String
+  patrol              Patrol             @relation(fields: [patrolId], references: [id])
+  workflowExecutionId String?
+  workflow            WorkflowExecution? @relation(fields: [workflowExecutionId, patrolId], references: [id, patrolId])
+  agentName           String
+  eventType           String
+  severity            Severity           @default(INFO)
+  message             String
+  metadata            Json?
+  createdAt           DateTime           @default(now())
+
+  @@index([patrolId, sequence])
+}
+
+model RepairAttempt {
+  id                  String            @id @default(uuid())
+  incidentId          String
+  incident            Incident          @relation(fields: [incidentId], references: [id])
+  workflowExecutionId String
+  workflow            WorkflowExecution @relation(fields: [workflowExecutionId], references: [id])
+  attemptNumber       Int
+  branchName          String
+  commitSha           String?
+  patchSummary        String?
+  changedFiles        String[]
+  testStatus          String?
+  qualityGateStatus   String?
+  status              State
+  pr                  PullRequest?
+
+  @@unique([incidentId, attemptNumber])
+  @@unique([id, incidentId])
+}
+
+model PullRequest {
+  id                  String        @id @default(uuid())
+  repositoryId        String
+  repository          Repository    @relation(fields: [repositoryId], references: [id])
+  incidentId          String
+  incident            Incident      @relation(fields: [incidentId, repositoryId], references: [id, repositoryId])
+  repairAttemptId     String        @unique
+  attempt             RepairAttempt @relation(fields: [repairAttemptId, incidentId], references: [id, incidentId])
+  githubPullRequestId String        @unique
+  title               String
+  url                 String
+  status              String
+  createdAt           DateTime      @default(now())
+
+  @@unique([repairAttemptId, incidentId])
+}
+
+model QualityReport {
+  id                  String            @id @default(uuid())
+  repositoryId        String
+  repository          Repository        @relation(fields: [repositoryId], references: [id])
+  workflowExecutionId String
+  workflow            WorkflowExecution @relation(fields: [workflowExecutionId], references: [id])
+  commitSha           String
+  analysisId          String            @unique
+  qualityGateStatus   String
+  bugs                Int?
+  vulnerabilities     Int?
+  codeSmells          Int?
+  coverage            Float?
+  duplication         Float?
+  createdAt           DateTime          @default(now())
+
+  @@index([repositoryId, createdAt])
+}
+
+model MorningReport {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  patrolId      String   @unique
+  patrol        Patrol   @relation(fields: [patrolId, userId], references: [id, userId])
+  summary       String
+  content       String
+  incidentCount Int
+  prCount       Int
+  createdAt     DateTime @default(now())
+
+  @@unique([patrolId, userId])
+  @@index([userId, createdAt])
+}
+
+model UserSettings {
+  userId                  String @id
+  user                    User   @relation(fields: [userId], references: [id])
+  timezone                String @default("Asia/Kolkata")
+  notificationPreferences Json   @default("{}")
+  defaultPatrolDuration   Int    @default(360)
+}

@@ -1,0 +1,31 @@
+{
+  "name": "@batops/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=.env src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node --env-file=.env dist/apps/api/src/server.js"
+  },
+  "dependencies": {
+    "cors": "2.8.6",
+    "zod": "4.6.7",
+    "pino": "10.4.0",
+    "express-rate-limit": "8.7.6",
+    "express": "5.3.0",
+    "better-auth": "1.7.30",
+    "@better-auth/prisma-adapter": "1.7.30",
+    "@batops/database": "workspace:*",
+    "@batops/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/cors": "2.8.19",
+    "@types/express": "5.0.6",
+    "supertest": "7.3.2",
+    "@types/supertest": "7.2.1",
+    "@better-auth/memory-adapter": "1.7.30",
+    "auth": "1.7.30",
+    "@electric-sql/pglite": "0.4.1",
+    "@electric-sql/pglite-socket": "0.1.1"
+  }
+}
