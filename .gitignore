@@ -17,3 +17,5 @@ runs/
 packages/database/src/generated/
 *.tsbuildinfo
 /RUN-LOCAL.md
+
+/batops.tar.gz

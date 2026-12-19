@@ -1,0 +1,14 @@
+schemaVersion: '2.2'
+description: Install one approved BatOps archive by content digest
+parameters:
+  Digest:
+    type: String
+    allowedPattern: '^[a-f0-9]{64}$'
+    interpolationType: ENV_VAR
+mainSteps:
+  - action: aws:runShellScript
+    name: release
+    inputs:
+      timeoutSeconds: '420'
+      runCommand:
+        - 'exec /usr/local/sbin/batops-release "$SSM_Digest"'

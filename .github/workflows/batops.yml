@@ -1,0 +1,89 @@
+name: BatOps
+on:
+  pull_request:
+  push:
+    branches: [main, saquib]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.24.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Validate Linux deployment files
+        run: |
+          for script in deploy/*.sh; do bash -n "$script"; done
+          node --check deploy/ecosystem.config.cjs
+          bash deploy/check-nginx.sh
+      - run: bash deploy/package.sh
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: batops-${{ github.sha }}
+          path: batops.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+  production:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.BATOPS_DEPLOY_ENABLED == 'true'
+    environment: production
+    concurrency: batops-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: batops-${{ github.sha }}
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.BATOPS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deliver tested release to the designated instance
+        env:
+          BUCKET: ${{ vars.BATOPS_BUCKET }}
+          INSTANCE: ${{ vars.BATOPS_INSTANCE_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          digest=$(sha256sum batops.tar.gz | cut -d' ' -f1)
+          aws s3 cp batops.tar.gz "s3://$BUCKET/batops/$digest.tar.gz" --only-show-errors
+          command_id=$(aws ssm send-command --instance-ids "$INSTANCE" \
+            --document-name BatOpsRelease --parameters "Digest=$digest" \
+            --timeout-seconds 120 --query Command.CommandId --output text)
+          for attempt in {1..100}; do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$command_id" \
+              --instance-id "$INSTANCE" --query Status --output text 2>&1) || {
+                [[ "$status" == *InvocationDoesNotExist* ]] && continue
+                echo "Cannot inspect SSM command $command_id"; exit 1
+              }
+            case "$status" in
+              Success) exit 0 ;;
+              Pending|InProgress|Delayed) ;;
+              *) echo "SSM command $command_id: $status"; exit 1 ;;
+            esac
+          done
+          echo "Check SSM command $command_id before retrying"; exit 1
