@@ -7,12 +7,17 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@batops/shared": "workspace:*",
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@reduxjs/toolkit": "2.16.0",
+    "better-auth": "1.7.30",
+    "lucide-react": "0.577.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-redux": "9.3.1",
     "react-router-dom": "7.18.8",
-    "zod": "4.6.7",
-    "better-auth": "1.7.30",
-    "@batops/shared": "workspace:*"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/react": "19.3.4",

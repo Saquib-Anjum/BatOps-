@@ -2,7 +2,9 @@
 
 **You sleep. BatOps protects.**
 
-BatOps is a Night Shift project for overnight software reliability. This branch contains authentication and the Phase 3 operations API. Patrol requests persist, but no worker performs monitoring, repairs, quality checks or report generation yet. The Phase 2 frontend is not included.
+BatOps is a Night Shift project for overnight software reliability. The public homepage is at / and the authenticated BatCave is at /dashboard. Start the web client with pnpm dev:web. Repository registration saves configuration only; patrol requests persist, but no worker performs monitoring, repairs, quality checks or report generation yet. The dashboard uses the operations API, not seeded metrics.
+
+OpenAI Codex assisted with the Phase 2 UI, original SVGs and browser checks. Tirion was unavailable locally. Signed-in preview checks used browser fixtures, not a live account.
 
 ## Getting started
 
