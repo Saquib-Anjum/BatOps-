@@ -1,5 +1,4 @@
-import type { Overview } from "@batops/shared";
-import { type FormEvent, StrictMode, useEffect, useState } from "react";
+﻿import { type FormEvent, StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -78,8 +77,9 @@ function Access({ signup = false }: { signup?: boolean }) {
     }
   }
   return (
-    <main>
+    <main className="access">
       <aside>
+        <Brand />
         <span>01 / ACCESS</span>
         <h1>
           You sleep.
@@ -141,82 +141,25 @@ function Access({ signup = false }: { signup?: boolean }) {
   );
 }
 
-function Dashboard() {
-  const [data, setData] = useState<Overview>();
-  const [error, setError] = useState("");
-  const navigate = useNavigate();
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const response = await fetch(`${api}/api/dashboard/overview`, {
-          credentials: "include",
-          signal: controller.signal,
-        });
-        if (response.status === 401) {
-          navigate("/login", { replace: true });
-          return;
-        }
-        if (!response.ok) throw Error();
-        setData(await response.json());
-      } catch {
-        if (!controller.signal.aborted)
-          setError("Unable to load your dashboard.");
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [navigate]);
-  async function logout() {
-    try {
-      const response = await auth.signOut();
-      if (response.error) throw Error();
-      navigate("/login", { replace: true });
-    } catch {
-      setError("Sign-out failed. Please retry.");
-    }
-  }
-  return (
-    <section>
-      <span>BATCAVE / OVERVIEW</span>
-      {error && <p role="alert">{error}</p>}
-      {data ? (
-        <>
-          <h1>Welcome, {data.user.name}</h1>
-          <p>{data.user.email}</p>
-          <article>
-            <h2>Night Patrol</h2>
-            <p>Monitoring is unavailable in this foundation build.</p>
-          </article>
-          <button type="button" onClick={logout}>
-            Sign out
-          </button>
-        </>
-      ) : error ? (
-        <button type="button" onClick={() => location.reload()}>
-          Retry
-        </button>
-      ) : (
-        <p role="status">Checking session…</p>
-      )}
-    </section>
-  );
-}
+import { Provider } from "react-redux";
+import { Dashboard } from "./dashboard";
+import { store } from "./data";
+import { Brand, Home } from "./home";
+
 const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
     <StrictMode>
-      <BrowserRouter>
-        <header>
-          <strong>BatOps</strong>
-          <span>FOUNDATION</span>
-        </header>
-        <Routes>
-          <Route path="/login" element={<Access key="login" />} />
-          <Route path="/signup" element={<Access key="signup" signup />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="*" element={<Navigate replace to="/dashboard" />} />
-        </Routes>
-      </BrowserRouter>
+      <Provider store={store}>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/login" element={<Access key="login" />} />
+            <Route path="/signup" element={<Access key="signup" signup />} />
+            <Route path="/dashboard/*" element={<Dashboard />} />
+            <Route path="*" element={<Navigate replace to="/" />} />
+          </Routes>
+        </BrowserRouter>
+      </Provider>
     </StrictMode>,
   );
