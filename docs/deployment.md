@@ -1,3 +1,5 @@
+> For production, see the [EC2 HTTPS and CI/CD runbook](ec2.md). The instructions below are for development.
+
 # Phase 1 development
 
 Work from the repository root. Use Node 22.24 or a compatible Node 24/26 release and pnpm 10.32.1. Use one job at a time. No production deployment is configured.

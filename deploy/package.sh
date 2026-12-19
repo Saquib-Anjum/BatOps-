@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Ubuntu x86_64 CI runner only. Package compiled code, not source or .env files.
+set -euo pipefail
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+cp --parents package.json pnpm-lock.yaml pnpm-workspace.yaml apps/*/package.json packages/*/package.json "$stage"
+# Restore the workspace layout so database imports resolve its own Prisma packages.
+cp -r apps/api/dist/apps/api/src "$stage/apps/api/"
+cp -r apps/api/dist/packages/database/src "$stage/packages/database/"
+cp -r apps/web/dist "$stage/public"
+(
+  cd "$stage"
+  pnpm --filter '@batops/api...' install --prod --ignore-scripts --frozen-lockfile
+  test -s public/index.html
+  test -z "$(find public -type l -print -quit)"
+  chmod -R a+rX public
+  test -z "$(find . -name .env -print -quit)"
+  # Disposable liveness check: no Neon access or credentials.
+  PORT=15050 NODE_ENV=production FRONTEND_URL=https://192.0.2.1 \
+    BETTER_AUTH_URL=https://192.0.2.1 BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
+    DATABASE_URL=postgresql://127.0.0.1:1/unused node apps/api/src/server.js &
+  pid=$!
+  trap 'kill "$pid" 2>/dev/null || true' EXIT
+  curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:15050/api/health
+)
+tar -C "$stage" -czf batops.tar.gz .

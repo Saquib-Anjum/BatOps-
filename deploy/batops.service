@@ -1,0 +1,24 @@
+[Unit]
+Description=BatOps API under PM2
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/srv/batops/current/apps/api/src/server.js
+
+[Service]
+User=batops
+Group=batops
+WorkingDirectory=/srv/batops/current
+Environment=PM2_HOME=/var/lib/batops/pm2
+StateDirectory=batops
+ExecStart=/opt/batops-pm2/bin/pm2-runtime start /etc/batops/ecosystem.config.cjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

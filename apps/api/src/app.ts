@@ -19,6 +19,8 @@ export function createApp(
   db?: ReturnType<typeof database>,
 ) {
   const app = express();
+  // Only the local Nginx proxy supplies a client address in production.
+  if (env.NODE_ENV === "production") app.set("trust proxy", "loopback");
   app.disable("x-powered-by");
   app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
   app.use((_req, res, next) => {

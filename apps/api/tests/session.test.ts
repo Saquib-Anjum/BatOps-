@@ -23,6 +23,23 @@ function fixture() {
     throw Error("private detail");
   });
 }
+it("trusts only the local production reverse proxy", () => {
+  const production = parseEnv({
+    ...config,
+    NODE_ENV: "production",
+    FRONTEND_URL: "https://192.0.2.1",
+    BETTER_AUTH_URL: "https://192.0.2.1",
+  });
+  const app = createApp(
+    production,
+    createAuth(production, memoryAdapter({})),
+    async () => {},
+  );
+  const trust = app.get("trust proxy fn");
+  expect(trust("127.0.0.1")).toBe(true);
+  expect(trust("203.0.113.7")).toBe(false);
+  expect(fixture().get("trust proxy")).toBe(false);
+});
 it("rejects partial OAuth configuration and insecure production", () => {
   expect(() => parseEnv({ ...config, GITHUB_CLIENT_ID: "test" })).toThrow();
   expect(() => parseEnv({ ...config, NODE_ENV: "production" })).toThrow();

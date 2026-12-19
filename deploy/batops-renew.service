@@ -1,0 +1,8 @@
+[Unit]
+Description=Renew the BatOps IP certificate and reload Nginx
+Wants=network-online.target
+After=network-online.target nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/snap/bin/certbot renew --cert-name batops-ip --quiet --deploy-hook "/usr/sbin/nginx -t && /usr/bin/systemctl reload nginx"
