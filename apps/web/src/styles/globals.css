@@ -25,14 +25,6 @@ a {
   color: inherit;
   text-decoration: none;
 }
-a:hover,
-em,
-article svg,
-form a,
-dd a,
-.record a {
-  color: var(--gold);
-}
 em {
   font-style: normal;
 }
@@ -40,6 +32,18 @@ svg {
   width: 18px;
   height: 18px;
   flex: none;
+}
+label,
+form a {
+  font-size: 14px;
+}
+em,
+article svg,
+form a,
+dd a,
+.record a,
+a:hover {
+  color: var(--gold);
 }
 button,
 input,
@@ -176,6 +180,9 @@ p {
   color: var(--muted);
   line-height: 1.65;
 }
+article p {
+  font-size: 14px;
+}
 .hero p {
   font-size: clamp(17px, 1.35vw, 20px);
   max-width: min(480px, 46vw);
@@ -225,9 +232,6 @@ article svg {
   width: 24px;
   height: 24px;
 }
-article p {
-  font-size: 14px;
-}
 footer {
   color: var(--muted);
 }
@@ -252,11 +256,7 @@ footer {
 .access .brand {
   margin-bottom: 120px;
 }
-.access form {
-  margin: auto;
-  width: min(90%, 440px);
-  padding: 36px;
-}
+
 form,
 label:not(.toggle) {
   display: grid;
@@ -265,13 +265,14 @@ label:not(.toggle) {
 form {
   gap: 18px;
 }
+.access form {
+  margin: auto;
+  width: min(90%, 440px);
+  padding: 36px;
+}
 form h2,
 form h3 {
   margin: 0;
-}
-label,
-form a {
-  font-size: 14px;
 }
 input:not([type="checkbox"]),
 select {
@@ -309,6 +310,10 @@ select {
   top: 0;
   height: 100svh;
   overflow: auto;
+}
+.manual nav a {
+  padding: 12px;
+  border-radius: 6px;
 }
 .console aside a,
 summary {
@@ -370,14 +375,14 @@ dl {
   margin: 16px 0;
   padding-top: 12px;
 }
-.record dl {
-  border: none;
-  margin: 0;
-}
 dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
   gap: 14px;
+}
+.record dl {
+  border: none;
+  margin: 0;
 }
 dd {
   white-space: pre-wrap;
@@ -527,4 +532,239 @@ progress {
   width: 100%;
   accent-color: var(--gold);
   margin-bottom: 12px;
+}
+.compact-docs {
+  display: none;
+}
+.hero:before {
+  transform: translate3d(var(--sky-x, 0), var(--sky-y, 0), 0);
+}
+.sparks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent 30%, black 68%);
+  z-index: -1;
+}
+.sky-control {
+  position: absolute;
+  bottom: 24px;
+  right: 6%;
+  border-radius: 50%;
+  min-height: 40px;
+  width: 40px;
+  padding: 0;
+  background: #090909aa;
+}
+.sky-control svg {
+  width: 15px;
+}
+.stage {
+  display: block;
+  text-align: left;
+  padding: 24px;
+  border-radius: 12px;
+  background: linear-gradient(140deg, #191919, #101010);
+  color: #fff;
+  border: 1px solid var(--line);
+  font-weight: 400;
+}
+.stage strong {
+  display: block;
+  margin: 16px 0 8px;
+  font-size: 19px;
+}
+.stage span:last-child {
+  color: #bbb;
+  line-height: 1.6;
+}
+.stage svg,
+.stage-note small,
+.manual section small {
+  color: var(--gold);
+}
+.stage:hover,
+.stage[aria-pressed="true"] {
+  border-color: #aa871e;
+  color: white;
+  background: linear-gradient(140deg, #302817, #111);
+}
+.stage-note {
+  border-left: 2px solid var(--gold);
+  padding: 8px 20px;
+  margin-top: 25px;
+}
+.stage-note p {
+  margin-top: 6px;
+}
+.manual {
+  display: grid;
+  grid-template-columns: 245px minmax(0, 720px);
+  gap: 8%;
+  padding: 64px 0 90px;
+  min-height: 80vh;
+}
+.manual nav {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.manual nav a[aria-current] {
+  background: #29230f;
+  color: var(--gold);
+}
+.search {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 10px;
+  margin: 24px 0 18px;
+  padding: 0 12px;
+  border: 1px solid #393939;
+  border-radius: 8px;
+}
+.search input {
+  margin: 0;
+  padding: 12px 0;
+  background: transparent;
+  border: none;
+  min-width: 0;
+  width: 100%;
+}
+.manual h1 {
+  font-size: clamp(36px, 5vw, 62px);
+}
+.manual section small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.stage[aria-pressed="true"] small {
+  color: var(--gold);
+}
+.manual section > p {
+  font-size: 18px;
+  color: #ccc;
+}
+.manual ol {
+  padding: 12px 0 28px 24px;
+}
+.manual li {
+  padding-left: 10px;
+  margin: 28px 0;
+}
+.manual li::marker {
+  color: var(--gold);
+  font-family: monospace;
+}
+.manual section .row {
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+:focus-visible {
+  outline: 2px solid #ffe282;
+  outline-offset: 4px;
+}
+@media (max-width: 900px) {
+  .compact-docs {
+    display: block;
+  }
+  .manual {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding: 36px 0;
+  }
+  .manual nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .manual nav a {
+    padding: 8px;
+  }
+  .sparks {
+    mask-image: linear-gradient(transparent 54%, black);
+  }
+}
+@media (max-width: 440px) {
+  header .btn {
+    display: none;
+  }
+  header .row {
+    flex-wrap: nowrap;
+  }
+  .stage {
+    padding: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-control,
+  .sparks {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  button,
+  .btn,
+  article,
+  .console aside a,
+  .btn svg,
+  .manual nav a {
+    transition:
+      transform 0.22s ease,
+      background-color 0.22s,
+      border-color 0.22s,
+      box-shadow 0.22s;
+  }
+  .hero .wrap > *,
+  .manual section,
+  .stage-note p,
+  .access form,
+  .content > article {
+    animation: arrive 0.48s ease-out backwards;
+  }
+  .hero h1 {
+    animation-delay: 0.07s;
+  }
+  .hero p {
+    animation-delay: 0.14s;
+  }
+  .hero .actions,
+  .note {
+    animation-delay: 0.21s;
+  }
+  @media (hover: hover) {
+    .btn:hover,
+    button:not(:disabled):hover,
+    .grid article:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 28px #0006;
+    }
+    .btn:hover svg {
+      transform: translateX(3px);
+    }
+    .grid article:hover {
+      border-color: #826e2e;
+      background: radial-gradient(
+        circle at var(--light-x, 50%) var(--light-y, 0%),
+        #332b14,
+        #121212 70%
+      );
+    }
+  }
 }

@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import { AuthLayout } from "../layouts/AuthLayout";
+import { DocsPage } from "../pages/DocsPage";
 import { LandingPage } from "../pages/LandingPage";
 import { LoginPage } from "../pages/LoginPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
@@ -10,6 +11,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<PublicRoute />}>
+        <Route path="/docs/:topic?" element={<DocsPage />} />
         <Route path="/" element={<LandingPage />} />
         <Route element={<AuthLayout />}>
           <Route path="/login" element={<LoginPage />} />

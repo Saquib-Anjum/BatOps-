@@ -1,4 +1,5 @@
 import { CodeXml, GitPullRequest, Radar, ShieldCheck } from "lucide-react";
+import { useState } from "react";
 
 const stages = [
   [
@@ -23,18 +24,37 @@ const stages = [
   ],
 ] as const;
 export function AgentWorkflow() {
+  const [selected, select] = useState(0);
+  const notes = [
+    "A failed health check would open an incident with the endpoint and response status.",
+    "The investigator would collect logs and propose a cause for review.",
+    "A repair would have to pass tests, a build and a quality check before review.",
+    "A maintainer would review the diff and decide whether to merge.",
+  ];
   return (
-    <div className="workflow">
-      {stages.map(([Icon, name, description], i) => (
-        <article key={name}>
-          <div className="row">
-            <Icon />
-            <small>0{i + 1}</small>
-          </div>
-          <h3>{name}</h3>
-          <p>{description}</p>
-        </article>
-      ))}
-    </div>
+    <>
+      <div className="workflow">
+        {stages.map(([Icon, name, description], i) => (
+          <button
+            className="stage"
+            type="button"
+            aria-pressed={selected === i}
+            onClick={() => select(i)}
+            key={name}
+          >
+            <span className="row">
+              <Icon />
+              <small>0{i + 1}</small>
+            </span>
+            <strong>{name}</strong>
+            <span>{description}</span>
+          </button>
+        ))}
+      </div>
+      <div className="stage-note" aria-live="polite">
+        <small>WORKFLOW PREVIEW / 0{selected + 1}</small>
+        <p key={selected}>{notes[selected]}</p>
+      </div>
+    </>
   );
 }
