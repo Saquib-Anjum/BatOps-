@@ -10,6 +10,9 @@ export function NightSky() {
     const ctx = layer?.getContext("2d");
     if (!layer || !hero || !ctx || paused) return;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    let flock: ReturnType<typeof import("./flock").createFlock> | undefined;
+    let requested = false;
+    let disposed = false;
     const sparks = Array.from({ length: 86 }, () => ({
       x: Math.random(),
       y: Math.random(),
@@ -56,6 +59,8 @@ export function NightSky() {
         ctx.arc(left, top, spark.depth * 1.65, 0, 2 * Math.PI);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
+      flock?.(ctx, width, height, step, x, y);
       frame = requestAnimationFrame(draw);
     }
     function reset() {
@@ -76,8 +81,19 @@ export function NightSky() {
     }
     function sync() {
       stop();
-      if (visible && !motion.matches && !document.hidden)
+      if (visible && !motion.matches && !document.hidden) {
+        if (!requested) {
+          requested = true;
+          void import("./flock")
+            .then(({ createFlock }) => {
+              if (!disposed) flock = createFlock();
+            })
+            .catch(() => {
+              /* Keep the lightweight spark animation if the optional chunk is unavailable. */
+            });
+        }
         frame = requestAnimationFrame(draw);
+      }
     }
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
@@ -91,6 +107,7 @@ export function NightSky() {
     hero.addEventListener("pointermove", move);
     hero.addEventListener("pointerleave", reset);
     return () => {
+      disposed = true;
       stop();
       observer.disconnect();
       size.disconnect();
