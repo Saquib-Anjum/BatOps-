@@ -1,8 +1,10 @@
 import { ArrowDown, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
+import { NightSky } from "./NightSky";
 export function Hero() {
   return (
     <section className="hero">
+      <NightSky />
       <div className="wrap">
         <small className="eyebrow">Autonomous night patrol</small>
         <h1>
@@ -13,19 +15,19 @@ export function Hero() {
           <em>Reliability.</em>
         </h1>
         <p>
-          An autonomous AI engineer that patrols your codebase overnight and
-          delivers verified fixes before you wake up.
+          Register your repository, schedule a night patrol, and track every
+          request in one place.
         </p>
         <div className="actions">
           <Link className="btn" to="/signup">
-            Start Your Night Patrol <ArrowRight />
+            Get started <ArrowRight />
           </Link>
           <a className="btn alt" href="#workflow">
-            Explore BatOps <ArrowDown />
+            See the workflow <ArrowDown />
           </a>
         </div>
         <div className="note">
-          Preview · Configure patrols now. Automated repairs are in development.
+          Monitoring and automated repairs are still in development.
         </div>
       </div>
     </section>

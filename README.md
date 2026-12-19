@@ -6,6 +6,29 @@ BatOps is a Night Shift project for overnight software reliability. The public h
 
 OpenAI Codex assisted with the Phase 2 UI, original SVGs and browser checks. Tirion was unavailable locally. Signed-in preview checks used browser fixtures, not a live account.
 
+## User guide
+
+Run `pnpm dev:web` after setup and open [the searchable guide](http://localhost:5173/docs). The guide works without signing in. Saving changes requires the API and a session.
+
+| Task | Guide |
+| --- | --- |
+| Save your first draft | [Quick start](http://localhost:5173/docs/start) |
+| Configure a project | [Repositories](http://localhost:5173/docs/repositories) |
+| Choose intervals, schedule and cancel | [Night Patrol](http://localhost:5173/docs/patrols) |
+| Read events and export existing reports | [Activity and reports](http://localhost:5173/docs/activity) |
+| Review preferences and sessions | [Account settings](http://localhost:5173/docs/settings) |
+| Diagnose connection and queue issues | [Troubleshooting](http://localhost:5173/docs/help) |
+
+Select a workflow stage with the pointer or use Tab and Enter to preview the planned sequence. The preview never queues work. Pause the skyline using the round control, or enable reduced motion in your operating system.
+
+## Frontend development
+
+Edit guide topics in `apps/web/src/pages/DocsPage.tsx`. Keep each slug stable for shared links. Check claims against [the API contract](docs/api.md). Register public pages in `routes/AppRoutes.tsx` under `apps/web/src`. Dashboard pages use `layouts/DashboardLayout.tsx` and `constants/navigation.ts`. Session checks run through `routes/ProtectedRoute.tsx` and the API enforces ownership.
+
+After changes run `pnpm db:generate`, `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` in order. Route rendering tests use fixtures. For a browser check, search for UTC in Docs, open Schedule a patrol, then reload the topic URL. Check keyboard selection and reduced motion on the home page.
+
+Codex implemented the interactive UI and guide with React, CSS and Canvas. Browser checks used Playwright and Chromium. Tirion was unavailable for this pass.
+
 ## Getting started
 
 See [development setup and recovery](docs/deployment.md) for Windows and Ubuntu instructions and [API notes](docs/api.md) for current endpoints. Use Node 22.24 and pnpm 10.32.1. Run from the workspace root.

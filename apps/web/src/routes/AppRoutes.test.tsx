@@ -13,6 +13,9 @@ vi.mock("../store/hooks", () => ({
   useSaveMutation: () => [vi.fn(), { isLoading: false }],
 }));
 it.each([
+  ["/docs", "Quick start"],
+  ["/docs/patrols", "Schedule a patrol"],
+  ["/docs/missing", "Page not found"],
   ["/", "Reliability"],
   ["/login", "Sign in"],
   ["/signup", "Create account"],

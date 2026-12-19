@@ -17,7 +17,7 @@ export function Header({
       >
         <Menu />
       </button>
-      BatCave / {title} <small>API connected</small>
+      BatCave / {title} <Link to="/docs">Docs ↗</Link>
       <Link className="btn" to="/dashboard/patrol">
         Night Patrol
       </Link>
