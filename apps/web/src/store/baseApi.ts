@@ -1,12 +1,12 @@
-﻿import { configureStore } from "@reduxjs/toolkit";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
-import { api } from "./lib/auth-client";
+import { api } from "../constants/config";
+import type { SettingsData } from "../features/settings/settings.types";
 export type Item = Record<string, unknown> & {
   id: string;
   status?: string;
   fullName?: string;
 };
-type Overview = {
+export type Overview = {
   user: { name: string; email: string };
   counts?: { repositories: number; incidents: number; pullRequests: number };
   activePatrol?: Item;
@@ -17,6 +17,10 @@ export const service = createApi({
   keepUnusedDataFor: 0,
   tagTypes: ["Data"],
   endpoints: (b) => ({
+    detail: b.query<Item, string>({
+      query: (url) => url,
+      providesTags: ["Data"],
+    }),
     overview: b.query<Overview, void>({
       query: () => "dashboard/overview",
       providesTags: ["Data"],
@@ -25,27 +29,13 @@ export const service = createApi({
       query: (url) => url,
       providesTags: ["Data"],
     }),
-    settings: b.query<
-      {
-        timezone: string;
-        defaultPatrolDuration: number;
-        notificationPreferences: Record<string, boolean>;
-      },
-      void
-    >({ query: () => "settings", providesTags: ["Data"] }),
+    settings: b.query<SettingsData, void>({
+      query: () => "settings",
+      providesTags: ["Data"],
+    }),
     save: b.mutation<unknown, { url: string; method: string; body?: unknown }>({
       query: (args) => args,
       invalidatesTags: ["Data"],
     }),
   }),
 });
-export const store = configureStore({
-  reducer: { api: service.reducer },
-  middleware: (get) => get().concat(service.middleware),
-});
-export const {
-  useOverviewQuery,
-  useListQuery,
-  useSettingsQuery,
-  useSaveMutation,
-} = service;

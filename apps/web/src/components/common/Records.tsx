@@ -1,0 +1,75 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { api } from "../../constants/config";
+import { PatrolCard } from "../../features/patrols/components/PatrolCard";
+import { RepositoryCard } from "../../features/repositories/components/RepositoryCard";
+import { useListQuery } from "../../store/hooks";
+import { EmptyState } from "./EmptyState";
+import { Fields } from "./Fields";
+import { Loader } from "./Loader";
+export function Records({
+  url,
+  title,
+  action,
+}: {
+  url: string;
+  title: string;
+  action?: (url: string) => void;
+}) {
+  const [offset, setOffset] = useState(0);
+  const {
+    currentData: data,
+    isError,
+    refetch,
+  } = useListQuery(`${url + (url.includes("?") ? "&" : "?")}offset=${offset}`);
+  if (isError)
+    return (
+      <button type="button" onClick={refetch}>
+        Could not load {title} · Retry
+      </button>
+    );
+  if (!data) return <Loader>Loading {title}…</Loader>;
+  return (
+    <article>
+      <h3>{title}</h3>
+      {!data.items.length && <EmptyState>No records to show.</EmptyState>}
+      {data.items.map((item) => (
+        <section className="record" key={item.id ?? String(item.provider)}>
+          {url.startsWith("patrols") ? (
+            <PatrolCard item={item} action={action} />
+          ) : url.startsWith("repositories") ? (
+            <RepositoryCard item={item} />
+          ) : (
+            <Fields item={item} />
+          )}
+          {url.startsWith("incidents") && (
+            <Link to={`/dashboard/incidents/${encodeURIComponent(item.id)}`}>
+              View incident
+            </Link>
+          )}{" "}
+          {url.startsWith("reports") && (
+            <a href={`${api}/api/reports/${item.id}/export`}>Export Markdown</a>
+          )}
+          {(url === "executions" || url.startsWith("executions?")) && (
+            <details>
+              <summary>Step timeline</summary>
+              <Records url={`executions/${item.id}/steps`} title="Steps" />
+            </details>
+          )}
+        </section>
+      ))}
+      <div className="actions">
+        {offset > 0 && (
+          <button type="button" onClick={() => setOffset(offset - 25)}>
+            Previous
+          </button>
+        )}
+        {data.items.length === 25 && (
+          <button type="button" onClick={() => setOffset(offset + 25)}>
+            Next
+          </button>
+        )}
+      </div>
+    </article>
+  );
+}
