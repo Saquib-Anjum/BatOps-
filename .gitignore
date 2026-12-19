@@ -16,3 +16,4 @@ runs/
 .DS_Store
 packages/database/src/generated/
 *.tsbuildinfo
+/RUN-LOCAL.md
