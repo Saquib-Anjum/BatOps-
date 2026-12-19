@@ -1,0 +1,26 @@
+import {
+  Activity,
+  FolderGit2,
+  GitPullRequest,
+  History,
+  LayoutDashboard,
+  Moon,
+  Radar,
+  Settings,
+  ShieldCheck,
+  Sunrise,
+  TriangleAlert,
+} from "lucide-react";
+export const pages = [
+  ["", "Overview", LayoutDashboard],
+  ["repositories", "Repositories", FolderGit2],
+  ["patrol", "Night Patrol", Moon],
+  ["activity", "Live Activity", Activity],
+  ["incidents", "Incidents", TriangleAlert],
+  ["pull-requests", "Pull Requests", GitPullRequest],
+  ["quality", "Quality Reports", ShieldCheck],
+  ["executions", "Execution History", History],
+  ["reports", "Morning Reports", Sunrise],
+  ["settings", "Settings", Settings],
+  ["agents", "Agents", Radar],
+] as const;
