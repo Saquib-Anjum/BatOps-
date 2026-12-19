@@ -1,0 +1,17 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "BatOps frontend",
+			"type": "shell",
+			"command": ".\\.tools\\node_modules\\.bin\\pnpm.cmd",
+			"args": [
+				"--filter",
+				"@batops/web",
+				"dev"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}
