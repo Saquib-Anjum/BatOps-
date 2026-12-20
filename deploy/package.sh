@@ -2,7 +2,8 @@
 # Ubuntu x86_64 CI runner only. Package compiled code, not source or .env files.
 set -euo pipefail
 stage=$(mktemp -d)
-trap 'rm -rf -- "$stage"' EXIT
+archive=$(mktemp .batops-release.XXXXXXXX)
+trap 'rm -rf -- "$stage"; rm -f -- "$archive"' EXIT
 cp --parents package.json pnpm-lock.yaml pnpm-workspace.yaml apps/*/package.json packages/*/package.json "$stage"
 # Restore the workspace layout so database imports resolve its own Prisma packages.
 cp -r apps/api/dist/apps/api/src "$stage/apps/api/"
@@ -23,4 +24,8 @@ cp -r apps/web/dist "$stage/public"
   trap 'kill "$pid" 2>/dev/null || true' EXIT
   curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:15050/api/health
 )
-tar -C "$stage" -czf batops.tar.gz .
+tar -C "$stage" -czf "$archive" .
+# A cancelled tar can leave a valid gzip stream containing only part of the tree.
+tar -tzf "$archive" ./apps/api/src/server.js ./packages/database/src/index.js \
+  ./packages/database/src/generated/client.js ./public/index.html >/dev/null
+mv -f -- "$archive" batops.tar.gz

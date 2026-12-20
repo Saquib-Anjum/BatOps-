@@ -22,6 +22,8 @@ if [[ ! -d $release ]]; then
   chown -hR root:root "$staging"
   test -s "$staging/public/index.html"
   test -s "$staging/apps/api/src/server.js"
+  test -s "$staging/packages/database/src/index.js"
+  test -s "$staging/packages/database/src/generated/client.js"
   chmod 755 "$staging"
   test -z "$(find "$staging/public" -type l -print -quit)"
   mv -T "$staging" "$release"
