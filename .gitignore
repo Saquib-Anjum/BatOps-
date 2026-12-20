@@ -19,3 +19,4 @@ packages/database/src/generated/
 /RUN-LOCAL.md
 
 /batops.tar.gz
+/.batops-release.*
