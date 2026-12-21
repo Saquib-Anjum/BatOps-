@@ -4,7 +4,6 @@ These are **operator steps, not a deployed environment**. The local development
 instructions are in [deployment.md](deployment.md). Production serves the Vite
 build and /api on the same HTTPS origin. No tunnel, Vite process, or public
 port 5000 is required. Only the API runs under PM2; the worker is not ready.
-Codex assisted with this deployment configuration; Tirion was not available locally.
 
 ## 1. Verify the target first
 
