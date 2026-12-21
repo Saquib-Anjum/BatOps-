@@ -25,6 +25,11 @@ export function createAuth(
           }
         : {},
     advanced: {
+      defaultCookieAttributes:
+        env.NODE_ENV === "production" &&
+        env.FRONTEND_URL !== env.BETTER_AUTH_URL
+          ? { sameSite: "none", secure: true, httpOnly: true }
+          : {},
       useSecureCookies:
         env.NODE_ENV === "production" ||
         env.BETTER_AUTH_URL.startsWith("https:"),

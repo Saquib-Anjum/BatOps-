@@ -28,6 +28,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL || 'https://3.107.33.25' }}
       - name: Validate Linux deployment files
         run: |
           for script in deploy/*.sh; do bash -n "$script"; done

@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api } from "../../../constants/config";
+import { apiBase } from "../../../constants/config";
+import { apiError, fetchJsonResponse } from "../../../lib/api-error";
 import { auth } from "../../../lib/auth-client";
 import { authSchema } from "../auth.schema";
 import type { AuthFormProps } from "../auth.types";
@@ -11,10 +12,13 @@ export function AuthForm({ signup = false }: AuthFormProps) {
   const [error, setError] = useState("");
   const [github, setGithub] = useState(false);
   useEffect(() => {
-    fetch(`${api}/api/providers`, { credentials: "include" })
-      .then((r) => r.json())
+    fetchJsonResponse(`${apiBase}providers`, { credentials: "include" })
+      .then((r) => {
+        if (!r.ok) throw r;
+        return r.json();
+      })
       .then((data) => setGithub(data.github === true))
-      .catch(() => setError("Cannot reach the API. Check your connection."));
+      .catch((e) => setError(apiError(e)));
   }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,15 +39,17 @@ export function AuthForm({ signup = false }: AuthFormProps) {
       const response = signup
         ? await auth.signUp.email(result.data)
         : await auth.signIn.email({ email, password });
-      if (response.error)
+      if (response.error && response.error.status >= 500)
+        setError(apiError(response.error));
+      else if (response.error)
         setError(
           signup
             ? "Could not create your account. Check your details or sign in."
             : "Sign-in failed. Check your email and password.",
         );
       else navigate("/dashboard", { replace: true });
-    } catch {
-      setError("The API is unavailable. Try again.");
+    } catch (e) {
+      setError(apiError(e));
     } finally {
       setBusy(false);
     }
@@ -55,9 +61,9 @@ export function AuthForm({ signup = false }: AuthFormProps) {
         provider: "github",
         callbackURL: `${location.origin}/dashboard`,
       });
-      if (response.error) setError("GitHub sign-in failed.");
-    } catch {
-      setError("GitHub sign-in is unavailable.");
+      if (response.error) setError(apiError(response.error));
+    } catch (e) {
+      setError(apiError(e));
     } finally {
       setBusy(false);
     }

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../../constants/config";
+import { apiBase } from "../../constants/config";
 import { PatrolCard } from "../../features/patrols/components/PatrolCard";
 import { RepositoryCard } from "../../features/repositories/components/RepositoryCard";
+import { apiError } from "../../lib/api-error";
 import { useListQuery } from "../../store/hooks";
 import { EmptyState } from "./EmptyState";
 import { Fields } from "./Fields";
@@ -20,12 +21,13 @@ export function Records({
   const {
     currentData: data,
     isError,
+    error,
     refetch,
   } = useListQuery(`${url + (url.includes("?") ? "&" : "?")}offset=${offset}`);
   if (isError)
     return (
       <button type="button" onClick={refetch}>
-        Could not load {title} · Retry
+        {apiError(error)} · Retry
       </button>
     );
   if (!data) return <Loader>Loading {title}…</Loader>;
@@ -48,7 +50,7 @@ export function Records({
             </Link>
           )}{" "}
           {url.startsWith("reports") && (
-            <a href={`${api}/api/reports/${item.id}/export`}>Export Markdown</a>
+            <a href={`${apiBase}reports/${item.id}/export`}>Export Markdown</a>
           )}
           {(url === "executions" || url.startsWith("executions?")) && (
             <details>

@@ -25,7 +25,7 @@ Select a workflow stage with the pointer or use Tab and Enter to preview the pla
 
 Edit guide topics in `apps/web/src/pages/DocsPage.tsx`. Keep each slug stable for shared links. Check claims against [the API contract](docs/api.md). Register public pages in `routes/AppRoutes.tsx` under `apps/web/src`. Dashboard pages use `layouts/DashboardLayout.tsx` and `constants/navigation.ts`. Session checks run through `routes/ProtectedRoute.tsx` and the API enforces ownership.
 
-After changes run `pnpm db:generate`, `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` in order. Route rendering tests use fixtures. For a browser check, search for UTC in Docs, open Schedule a patrol, then reload the topic URL. Check keyboard selection and reduced motion on the home page.
+After changes run `pnpm db:generate`, `pnpm lint`, `pnpm typecheck`, `pnpm test` and `VITE_API_URL=https://3.107.33.25 pnpm build` in order. Route rendering tests use fixtures. For a browser check, search for UTC in Docs, open Schedule a patrol, then reload the topic URL. Check keyboard selection and reduced motion on the home page.
 
 Codex implemented the interactive UI and guide with React, CSS and Canvas. Browser checks used Playwright and Chromium. Tirion was unavailable for this pass.
 
@@ -44,7 +44,7 @@ See [development setup and recovery](docs/deployment.md) for Windows and Ubuntu 
 | pnpm lint | Check source with Biome |
 | pnpm typecheck | Check all TypeScript sources |
 | pnpm test | Run HTTP session tests and verify the auth migration with Prisma and embedded PGlite (not live Neon) |
-| pnpm build | Type-check and compile the API and web app |
+| VITE_API_URL=https://3.107.33.25 pnpm build | Type-check and compile the API and web app |
 
 The browser uses Better Auth's React client with HTTP-only session cookies. Express handles auth before JSON parsing and derives overview identity from the session. @batops/shared contains the response contracts. Prisma uses a PostgreSQL driver adapter with the Neon pooled runtime URL. Migrations use the direct URL. Tests require no cloud credentials.
 

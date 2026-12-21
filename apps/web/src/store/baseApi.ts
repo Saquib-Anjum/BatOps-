@@ -1,5 +1,5 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
-import { api } from "../constants/config";
+import { apiBase } from "../constants/config";
 import type { SettingsData } from "../features/settings/settings.types";
 export type Item = Record<string, unknown> & {
   id: string;
@@ -13,7 +13,7 @@ export type Overview = {
   latestReport?: Item;
 };
 export const service = createApi({
-  baseQuery: fetchBaseQuery({ baseUrl: `${api}/api/`, credentials: "include" }),
+  baseQuery: fetchBaseQuery({ baseUrl: apiBase, credentials: "include" }),
   keepUnusedDataFor: 0,
   tagTypes: ["Data"],
   endpoints: (b) => ({
