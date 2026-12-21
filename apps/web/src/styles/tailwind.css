@@ -25,3 +25,10 @@
     color: var(--color-bat-text);
   }
 }
+
+/* The legacy form rule targets every label; keep the documentation search a
+   single compact row while the remaining forms migrate to utility classes. */
+label.search {
+  display: flex;
+  align-items: center;
+}
