@@ -7,7 +7,7 @@ import { AgentsPage } from "./AgentsPage";
 export function DashboardPage({ data }: { data: Overview }) {
   return (
     <>
-      <div className="grid">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {(
           [
             ["Repositories", data.counts?.repositories],

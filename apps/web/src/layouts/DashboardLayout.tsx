@@ -111,11 +111,11 @@ export function DashboardLayout({ data }: { data: Overview }) {
     </select>
   );
   return (
-    <div className="console">
+    <div className="console grid min-h-screen grid-cols-1 bg-bat-bg lg:grid-cols-[15rem_minmax(0,1fr)]">
       <Sidebar open={open} close={() => toggle(false)} set={set} data={data} />
       <main>
         <Header title={current[1]} onToggle={() => toggle(!open)} />{" "}
-        <div className="content">
+        <div className="content mx-auto grid w-[min(1100px,92%)] gap-5 py-8">
           <div className="row">
             <h2>{current[1]}</h2>
             {page &&
