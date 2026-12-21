@@ -1,0 +1,9 @@
+{
+  "name": "batops",
+  "deploy": {
+    "install": "npm install -g pnpm@10.32.1 && pnpm --filter @batops/web... install --frozen-lockfile",
+    "build": "pnpm --filter @batops/web build",
+    "output_directory": "apps/web/dist"
+  },
+  "spa_fallback": "/index.html"
+}
