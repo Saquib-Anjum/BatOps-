@@ -60,6 +60,8 @@ export function AuthForm({ signup = false }: AuthFormProps) {
       const response = await auth.signIn.social({
         provider: "github",
         callbackURL: `${location.origin}/dashboard`,
+        newUserCallbackURL: `${location.origin}/dashboard`,
+        errorCallbackURL: `${location.origin}/login`,
       });
       if (response.error) setError(apiError(response.error));
     } catch (e) {
