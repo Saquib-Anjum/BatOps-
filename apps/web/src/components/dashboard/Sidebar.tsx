@@ -17,7 +17,9 @@ export function Sidebar({
   data: Overview;
 }) {
   return (
-    <aside className={open ? "open" : ""}>
+    <aside
+      className={`${open ? "open" : ""} bg-[#0b0d10] p-3 lg:sticky lg:top-0 lg:block lg:h-screen lg:overflow-auto lg:border-r lg:border-bat-border ${open ? "fixed inset-x-0 top-16 z-30 block h-[calc(100vh-4rem)]" : "hidden"}`}
+    >
       <Brand />
       {pages.map(([slug, label, Icon]) => (
         <NavLink

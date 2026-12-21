@@ -17,6 +17,6 @@ runs/
 packages/database/src/generated/
 *.tsbuildinfo
 /RUN-LOCAL.md
-
+/ui-task.md
 /batops.tar.gz
 /.batops-release.*
