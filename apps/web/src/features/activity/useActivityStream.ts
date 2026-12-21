@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../../constants/config";
+import { apiBase } from "../../constants/config";
 import { useDebounce } from "../../hooks/useDebounce";
 import type { ActivityEvent } from "./activity.types";
 export function useActivityStream(repo: string) {
@@ -8,8 +8,8 @@ export function useActivityStream(repo: string) {
     [filter, setFilter] = useState("");
   useEffect(() => {
     const source = new EventSource(
-      api +
-        "/api/activity/stream?" +
+      apiBase +
+        "activity/stream?" +
         new URLSearchParams(repo ? { repositoryId: repo } : {}),
       { withCredentials: true },
     );

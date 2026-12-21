@@ -1,6 +1,7 @@
 import { Navigate } from "react-router-dom";
 import { Loader } from "../components/common/Loader";
 import { DashboardLayout } from "../layouts/DashboardLayout";
+import { apiError } from "../lib/api-error";
 import { useOverviewQuery } from "../store/hooks";
 export function ProtectedRoute() {
   const { data, isError, error, refetch } = useOverviewQuery(undefined, {
@@ -12,7 +13,7 @@ export function ProtectedRoute() {
   if (isError)
     return (
       <main className="block wrap">
-        <p>Unable to reach the API.</p>
+        <p>{apiError(error)}</p>
         <button type="button" onClick={refetch}>
           Retry
         </button>

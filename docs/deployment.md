@@ -2,7 +2,7 @@
 
 # Phase 1 development
 
-Work from the repository root. Use Node 22.24 or a compatible Node 24/26 release and pnpm 10.32.1. Use one job at a time. No production deployment is configured.
+Work from the repository root. Use Node 22.24 or a compatible Node 24/26 release and pnpm 10.32.1. Use one job at a time. Production instructions follow the local setup.
 
 ## Windows web
 
@@ -61,7 +61,7 @@ pnpm db:migrate
 pnpm lint
 pnpm typecheck
 pnpm test
-pnpm build
+VITE_API_URL=https://3.107.33.25 pnpm build
 pnpm dev:api
 ```
 
@@ -72,3 +72,55 @@ For future schema changes use `pnpm db:dev --name change_name` only on a disposa
 Visit /dashboard in a private window. Expect /login. Create a test account, reload the dashboard, sign out and verify that /api/dashboard/overview returns 401. Sign back in, check the same account and repeat in an independent browser. When configured, check the GitHub callback too.
 
 Stop each foreground process with Ctrl+C. Restart the API with `pnpm dev:api` or, after building, `pnpm --filter @batops/api start`. Reopen the tunnel and check both probes. A 503 from readiness indicates database connectivity trouble. Verify credentials and migration status before retrying. Restart the web process with `pnpm dev:web`. There is no worker, recovery engine or PM2 service in Phase 1.
+
+## Production on Amplify and EC2
+
+Set the Amplify main branch build variable VITE_API_URL=https://3.107.33.25 and save before rebuilding. Use the origin only. Vite embeds it at build time. A restart or an EC2 environment edit alone cannot update existing browser assets. Never place secrets in VITE_ variables. The GitHub build also accepts a repository variable of the same name and defaults to this public endpoint. Keep amplify.jsonc and its SPA fallback unchanged.
+
+On EC2, preserve existing secrets in /etc/batops/api.env and verify these nonsecret settings for the repository's PM2 service.
+
+```dotenv
+NODE_ENV=production
+HOST=127.0.0.1
+PORT=5000
+BETTER_AUTH_URL=https://3.107.33.25
+FRONTEND_URL=https://batops.amplify.app
+```
+
+Register https://3.107.33.25/api/auth/callback/github as the GitHub OAuth callback. The browser returns to https://batops.amplify.app/dashboard after the API finishes OAuth. Keep the GitHub credentials on EC2. Keep Nginx forwarding /api/ unchanged with HTTPS forwarding headers and buffering off for SSE.
+
+After review and merge, the existing GitHub workflow packages the API and web assets. Check BATOPS_DEPLOY_ENABLED before merging because true enables the production job on main. For the configured GitHub OIDC/SSM deployment, if a manual release is needed instead of an automatic main run, run the following from an authenticated checkout. Verify main contains the reviewed revision. The workflow requires BATOPS_DEPLOY_ENABLED=true and the existing environment approvals. Do not run a duplicate release.
+
+```bash
+gh workflow run batops.yml --ref main
+gh run list --workflow batops.yml --branch main --limit 3
+```
+
+The release restarts batops.service. For environment-only changes to an already updated EC2 installation, use these commands on that host.
+
+```bash
+sudoedit /etc/batops/api.env
+sudo systemctl restart batops.service
+sudo systemctl is-active batops.service
+sudo nginx -t
+```
+
+For Amplify, use the existing main auto-build or trigger a rebuild after saving variables. Set AWS_REGION to the Amplify region. This command assumes a unique app named batops.
+
+```bash
+APP_ID=$(aws amplify list-apps --region "${AWS_REGION:?}" --query "apps[?name=='batops'].appId | [0]" --output text)
+test -n "$APP_ID" && test "$APP_ID" != None && aws amplify start-job --region "$AWS_REGION" --app-id "$APP_ID" --branch-name main --job-type RELEASE
+```
+
+Verify TLS without bypassing certificate checks. Expect JSON health and readiness responses, a 204 preflight with the exact frontend origin and credentials allowed, and a JSON 401 for the anonymous dashboard.
+
+```bash
+api=https://3.107.33.25/api
+origin=https://batops.amplify.app
+curl -i "$api/health"
+curl -i "$api/ready"
+curl -i -X OPTIONS "$api/auth/sign-in/email" -H "Origin: $origin" -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type'
+curl -i "$api/dashboard/overview" -H "Origin: $origin"
+```
+
+Hard-refresh /dashboard on Amplify with DevTools Network open. Confirm all API traffic targets EC2. Test email and GitHub login, reload, check overview returns JSON 200, inspect the activity stream for text/event-stream, and sign out. A blocked third-party cookie can cause repeated 401s even with SameSite=None, Secure and credentials included. Check browser cookie diagnostics. For reliable sessions use HTTPS sibling domains under one registrable domain and update both origins and the GitHub callback together. Retain exact origin checks and CSRF protection.

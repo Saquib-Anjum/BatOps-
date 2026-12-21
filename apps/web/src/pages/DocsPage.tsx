@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Footer } from "../components/landing/Footer";
 import { Navbar } from "../components/landing/Navbar";
+import { apiBase } from "../constants/config";
 import { NotFoundPage } from "./NotFoundPage";
 
 const guide = [
@@ -124,7 +125,7 @@ const guide = [
     steps: [
       [
         "Cannot reach the API",
-        "Check the API process and your authorized connection. For local development, open http://localhost:5000/api/health and /api/ready. Health checks the process and readiness checks database connectivity.",
+        `Check the API process and your authorized connection. Open ${apiBase}health and ${apiBase}ready. Health checks the process and readiness checks database connectivity.`,
       ],
       [
         "Returned to login",

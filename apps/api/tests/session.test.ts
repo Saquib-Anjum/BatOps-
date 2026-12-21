@@ -95,3 +95,44 @@ it("enforces browser origin, password length and session ownership", async () =>
   await post("sign-in/email").send(credentials).expect(200);
   await browser.get(dashboard).expect(200);
 }, 15000);
+
+it("allows credentialed production requests only from the trusted UI and issues cross-site cookies", async () => {
+  const production = parseEnv({
+    ...config,
+    NODE_ENV: "production",
+    FRONTEND_URL: "https://ui.example",
+    BETTER_AUTH_URL: "https://192.0.2.1",
+  });
+  const auth = createAuth(
+    production,
+    memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+  );
+  const app = request(createApp(production, auth, async () => {}));
+  const path = "/api/auth/sign-up/email";
+  await app
+    .options(path)
+    .set("Origin", production.FRONTEND_URL)
+    .set("Access-Control-Request-Method", "POST")
+    .expect("Access-Control-Allow-Origin", production.FRONTEND_URL)
+    .expect("Access-Control-Allow-Credentials", "true")
+    .expect(204);
+  await app
+    .post(path)
+    .set("Origin", "https://evil.example")
+    .send({})
+    .expect(403);
+  const response = await app
+    .post(path)
+    .set("Origin", production.FRONTEND_URL)
+    .set("Sec-Fetch-Site", "cross-site")
+    .set("Sec-Fetch-Mode", "cors")
+    .send({
+      name: "Night",
+      email: "night@example.org",
+      password: randomBytes(18).toString("hex"),
+    })
+    .expect(200);
+  const cookie = String(response.headers["set-cookie"]);
+  for (const attribute of ["HttpOnly", "Secure", "SameSite=None"])
+    expect(cookie).toContain(attribute);
+});

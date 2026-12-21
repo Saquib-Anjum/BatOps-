@@ -1,9 +1,7 @@
-import { z } from "zod";
-export const api = z
-  .url({ protocol: /^https?$/ })
-  .parse(
-    import.meta.env.PROD
-      ? window.location.origin
-      : (import.meta.env.VITE_API_URL ?? "http://localhost:5000"),
-  )
-  .replace(/\/$/, "");
+import { apiOrigin } from "../../api-origin";
+
+// Vitest runs from the workspace root without the web Vite config.
+export const api: string = import.meta.env.DEV
+  ? apiOrigin(import.meta.env.VITE_API_URL, false)
+  : import.meta.env.VITE_API_URL;
+export const apiBase = `${api}/api/`;
