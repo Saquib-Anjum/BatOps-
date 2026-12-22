@@ -1,5 +1,6 @@
 import { AgentWorkflow } from "../../features/agents/components/AgentWorkflow";
 import { TacticalReveal } from "./motion";
+import { StageArt } from "./StageArt";
 
 export function HowItWorks() {
   return (
@@ -9,7 +10,7 @@ export function HowItWorks() {
         <h2>From incident to pull request.</h2>
       </TacticalReveal>
       <TacticalReveal delay={0.12}>
-        <AgentWorkflow />
+        <AgentWorkflow StageIllustration={StageArt} />
       </TacticalReveal>
     </section>
   );

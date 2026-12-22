@@ -1,9 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
-import { AppRoutes } from "./AppRoutes";
+import { AppRoutes, accountTarget } from "./AppRoutes";
 
+const session = vi.hoisted(() =>
+  vi.fn(
+    (): {
+      data?: boolean;
+      isFetching?: boolean;
+      error?: { status: number };
+    } => ({ data: false }),
+  ),
+);
 vi.mock("../store/hooks", () => ({
+  useSignedInQuery: session,
   useOverviewQuery: () => ({
     data: { user: { name: "Fixture", email: "fixture@example.org" } },
   }),
@@ -43,4 +53,34 @@ it.each([
     </MemoryRouter>,
   );
   expect(html).toContain(label);
+});
+
+it.each([
+  ["/", { data: true }, "Dashboard"],
+  ["/login", { isFetching: true }, "Checking session"],
+  ["/signup", { error: { status: 503 } }, "Retry"],
+  ["/login", { data: true }, ""],
+  ["/signup", { data: true }, ""],
+] as const)(
+  "avoids prompting for credentials on %s with session state %j",
+  (path, state, expected) => {
+    session.mockReturnValueOnce(state);
+    const html = renderToStaticMarkup(
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(html).not.toContain('type="password"');
+    if (expected) expect(html).toContain(expected);
+    else expect(html).toBe("");
+  },
+);
+
+it("keeps account paths on the configured host without redirect loops", () => {
+  const backend = "https://api.example";
+  const path = "/dashboard/patrol/fixture?tab=events#last";
+  const current = `https://ui.example${path}`;
+  expect(accountTarget(current, backend, true)).toBe(backend + path);
+  expect(accountTarget(backend + path, backend, true)).toBeNull();
+  expect(accountTarget(current, backend, false)).toBeNull();
 });

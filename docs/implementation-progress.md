@@ -53,3 +53,9 @@ GitHub returned one active installation with read-only access to contents, metad
 Added /demo with an interactive walkthrough of the recorded HTTP repair, a local comparison of status codes and a downloadable demo report. Added dashboard onboarding, GitHub URL parsing, automatic repository selection, explicit draft/queue/schedule controls, patrol-specific activity and report export. Updated the in-app guide. The UI has no global worker heartbeat and reports unknown status instead of assuming downtime.
 
 Tirion drafted the public walkthrough. Codex integrated the React routes, forms, scoped activity feed, styling and tests. Prisma generation, lint, typecheck, 82 tests, the full build and diff checks passed. A temporary jsdom check exercised the built frontend with mocked API responses for demo navigation, the status comparison, registration and queueing. No live browser or deployment was used. Execution remains restricted to worker-configured repositories.
+
+### Session persistence
+
+Tirion drafted cookie forwarding and the auth route guard. Codex integrated them with Express and RTK Query, added the Amplify handoff to the existing Nginx-hosted SPA, and wrote tests. The API accepts the configured frontend and API origins. Event stream rechecks validate identity without renewing after headers have been sent.
+
+Prisma generation, lint, typecheck, 88 tests, a follow-up run of 61 web tests and the full build with the Amplify account flag passed. A temporary jsdom check verified the built login page opened the dashboard with a mocked valid session. No deployment or live browser OAuth check was performed. See docs/deployment.md for rollout order and browser verification.

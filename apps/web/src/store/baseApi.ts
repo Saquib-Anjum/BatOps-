@@ -21,6 +21,11 @@ export const service = createApi({
       query: (url) => url,
       providesTags: ["Data"],
     }),
+    signedIn: b.query<boolean, void>({
+      query: () => ({ url: "auth/get-session", cache: "no-store" }),
+      transformResponse: (session: { user?: { id: string } } | null) =>
+        Boolean(session?.user?.id),
+    }),
     overview: b.query<Overview, void>({
       query: () => "dashboard/overview",
       providesTags: ["Data"],

@@ -123,6 +123,8 @@ curl -i -X OPTIONS "$api/auth/sign-in/email" -H "Origin: $origin" -H 'Access-Con
 curl -i "$api/dashboard/overview" -H "Origin: $origin"
 ```
 
-Hard-refresh /dashboard on Amplify with DevTools Network open. Confirm all API traffic targets EC2. Test email and GitHub login, reload, check overview returns JSON 200, inspect the activity stream for text/event-stream, and sign out. A blocked third-party cookie can cause repeated 401s even with SameSite=None, Secure and credentials included. Check browser cookie diagnostics. For reliable sessions use HTTPS sibling domains under one registrable domain and update both origins and the GitHub callback together. Retain exact origin checks and CSRF protection.
+Amplify builds with `VITE_ACCOUNT_ON_API_HOST=true`. Public pages stay on Amplify. Login, signup and dashboard routes open on the configured HTTPS API origin, where Nginx serves the packaged frontend alongside /api. This keeps browser sessions first-party. Deploy the matching API and packaged web release before enabling this Amplify build. Confirm the backend serves /login and /dashboard as HTML and that its build points to its own API origin. Leave the flag unset for development and API-only hosts.
+
+With third-party cookies blocked, open /login on Amplify and check the address changes to the configured API host before entering credentials. Test email and GitHub login, reload /dashboard and check overview returns JSON 200. Reopen /login from Amplify and verify the dashboard opens without another prompt. Inspect the activity stream for text/event-stream, then sign out and verify dashboard access requires authentication.
 
 For the opt-in health review worker see [Phase 5 setup](agent-integration.md). Leave the default fixture mode in place unless an operator has configured and verified a dedicated demo repository. No production services are changed by these instructions.

@@ -22,7 +22,8 @@ export function createApp(
   // Only the local Nginx proxy supplies a client address in production.
   if (env.NODE_ENV === "production") app.set("trust proxy", "loopback");
   app.disable("x-powered-by");
-  app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
+  const trustedOrigins = [env.FRONTEND_URL, env.BETTER_AUTH_URL];
+  app.use(cors({ origin: trustedOrigins, credentials: true }));
   app.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
@@ -60,7 +61,7 @@ export function createApp(
     }),
     (req, res, next) => {
       const origin = req.get("origin");
-      if (origin && origin !== env.FRONTEND_URL) {
+      if (origin && !trustedOrigins.includes(origin)) {
         res.status(403).json(failure("FORBIDDEN", "Untrusted browser origin."));
         return;
       }
@@ -69,10 +70,17 @@ export function createApp(
     toNodeHandler(auth),
   );
   app.use(express.json({ limit: "32kb" }));
-  app.get("/api/dashboard/overview", async (req, res) => {
-    const session = await auth.api.getSession({
+  async function readSession(req: express.Request, res: express.Response) {
+    const { headers, response } = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
+      returnHeaders: true,
     });
+    for (const cookie of headers.getSetCookie())
+      res.append("Set-Cookie", cookie);
+    return response;
+  }
+  app.get("/api/dashboard/overview", async (req, res) => {
+    const session = await readSession(req, res);
     if (!session) {
       res.status(401).json(failure("UNAUTHORIZED", "Sign in to continue."));
       return;
@@ -107,24 +115,29 @@ export function createApp(
     app.use(
       "/api",
       async (req, res, next) => {
+        const origin = req.get("origin");
         if (
           !["GET", "HEAD"].includes(req.method) &&
-          req.get("origin") &&
-          req.get("origin") !== env.FRONTEND_URL
+          origin &&
+          !trustedOrigins.includes(origin)
         )
           return res
             .status(403)
             .json(failure("FORBIDDEN", "Untrusted browser origin."));
-        const session = () =>
-          auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
-        const current = await session();
+        const current = await readSession(req, res);
         if (!current)
           return res
             .status(401)
             .json(failure("UNAUTHORIZED", "Sign in to continue."));
         res.locals.userId = current.user.id;
         res.locals.valid = async () =>
-          (await session())?.user.id === current.user.id;
+          // An open event stream can check revocation but cannot send new cookies.
+          (
+            await auth.api.getSession({
+              headers: fromNodeHeaders(req.headers),
+              query: { disableRefresh: true },
+            })
+          )?.user.id === current.user.id;
         next();
       },
       operations(db),

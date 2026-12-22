@@ -121,6 +121,15 @@ it("allows credentialed production requests only from the trusted UI and issues 
     .set("Origin", "https://evil.example")
     .send({})
     .expect(403);
+  await app
+    .post(path)
+    .set("Origin", production.BETTER_AUTH_URL)
+    .send({
+      name: "Same site",
+      email: "same@example.org",
+      password: randomBytes(18).toString("hex"),
+    })
+    .expect(200);
   const response = await app
     .post(path)
     .set("Origin", production.FRONTEND_URL)

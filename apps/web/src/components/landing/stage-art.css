@@ -1,0 +1,45 @@
+.stage .stage-art {
+  width: 112px;
+  height: auto;
+  max-width: 80%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stage:is(:hover, :focus-visible, [aria-pressed="true"])
+    .stage-art[data-visible="true"]
+    .sweep {
+    transform-origin: center;
+    animation: patrol-sweep 1.8s ease-in-out;
+  }
+
+  .stage:is(:hover, :focus-visible, [aria-pressed="true"])
+    .stage-art[data-visible="true"]
+    .scan {
+    animation: patrol-scan 1.4s ease-in-out;
+  }
+
+  .stage:is(:hover, :focus-visible, [aria-pressed="true"])
+    .stage-art[data-visible="true"]
+    .draw {
+    stroke-dasharray: 1;
+    animation: patrol-draw 0.85s ease-out;
+  }
+}
+
+@keyframes patrol-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes patrol-scan {
+  50% {
+    transform: translateY(-31px);
+  }
+}
+
+@keyframes patrol-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
