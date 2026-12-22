@@ -123,7 +123,9 @@ curl -i -X OPTIONS "$api/auth/sign-in/email" -H "Origin: $origin" -H 'Access-Con
 curl -i "$api/dashboard/overview" -H "Origin: $origin"
 ```
 
-Amplify builds with `VITE_ACCOUNT_ON_API_HOST=true`. Public pages stay on Amplify. Login, signup and dashboard routes open on the configured HTTPS API origin, where Nginx serves the packaged frontend alongside /api. This keeps browser sessions first-party. Deploy the matching API and packaged web release before enabling this Amplify build. Confirm the backend serves /login and /dashboard as HTML and that its build points to its own API origin. Leave the flag unset for development and API-only hosts.
+Amplify serves login, signup and dashboard pages by default. Set VITE_API_URL to the HTTPS API origin and leave VITE_ACCOUNT_ON_API_HOST unset or false for an API-only backend. Rebuild the frontend after changing either setting. Cross-site cookie restrictions may affect sessions on separate domains.
+
+For first-party sessions, optionally set VITE_ACCOUNT_ON_API_HOST=true in the Amplify build environment only after Nginx serves the packaged frontend alongside /api. Verify /login and /dashboard return the frontend HTML on that host and its web build uses its own API origin.
 
 With third-party cookies blocked, open /login on Amplify and check the address changes to the configured API host before entering credentials. Test email and GitHub login, reload /dashboard and check overview returns JSON 200. Reopen /login from Amplify and verify the dashboard opens without another prompt. Inspect the activity stream for text/event-stream, then sign out and verify dashboard access requires authentication.
 
