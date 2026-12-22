@@ -1,5 +1,5 @@
 import { CodeXml, GitPullRequest, Radar, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
 
 const stages = [
   [
@@ -23,7 +23,11 @@ const stages = [
     "Receive a pull request for human review. No automatic merges.",
   ],
 ] as const;
-export function AgentWorkflow() {
+export function AgentWorkflow({
+  StageIllustration,
+}: {
+  StageIllustration?: ComponentType<{ stage: number }>;
+}) {
   const [selected, select] = useState(0);
   const notes = [
     "A failed health check would open an incident with the endpoint and response status.",
@@ -43,7 +47,7 @@ export function AgentWorkflow() {
             key={name}
           >
             <span className="row">
-              <Icon />
+              {StageIllustration ? <StageIllustration stage={i} /> : <Icon />}
               <small>0{i + 1}</small>
             </span>
             <strong>{name}</strong>

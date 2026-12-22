@@ -65,10 +65,19 @@ it("persists login, enforces ownership and recovers an interrupted fixture in PG
       .send({ ...login, name: "Test" })
       .expect(200);
     const cookie = signup.get("Set-Cookie")?.[0]?.split(";")[0] ?? "";
+    expect(signup.get("Set-Cookie")?.[0]).toMatch(/Max-Age=\d+/i);
+    await db.session.updateMany({
+      where: { userId: signup.body.user.id },
+      data: { expiresAt: new Date(Date.now() + 3600000) },
+    });
     const result = await request(instance())
       .get("/api/dashboard/overview")
       .set("Cookie", cookie)
       .expect(200);
+    const renewed = result.get("Set-Cookie")?.[0] ?? "";
+    expect(renewed).toContain(cookie);
+    expect(renewed).toMatch(/HttpOnly/i);
+    expect(renewed).toMatch(/Max-Age=\d+/i);
     expect(result.body.user.email).toEqual(login.email);
     const app = instance();
     const other = request.agent(app);

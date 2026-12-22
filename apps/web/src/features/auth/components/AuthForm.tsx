@@ -38,7 +38,7 @@ export function AuthForm({ signup = false }: AuthFormProps) {
       const { email, password } = result.data;
       const response = signup
         ? await auth.signUp.email(result.data)
-        : await auth.signIn.email({ email, password });
+        : await auth.signIn.email({ email, password, rememberMe: true });
       if (response.error && response.error.status >= 500)
         setError(apiError(response.error));
       else if (response.error)
