@@ -36,10 +36,6 @@ export function PatrolConfig({ duration }: { duration?: number }) {
           defaultValue="3"
         />
       </label>
-      <label>
-        Schedule (local time, optional)
-        <input name="schedule" type="datetime-local" />
-      </label>
     </>
   );
 }

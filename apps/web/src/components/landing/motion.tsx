@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import { motion, useReducedMotion, type Variants } from "motion/react";
+import type { ReactNode } from "react";
 
 /**
  * Decisive, stealth-glide easing curve inspired by tactical HUD transitions.

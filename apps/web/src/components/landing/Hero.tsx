@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight } from "lucide-react";
+import { ArrowRight, Play } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { Link } from "react-router-dom";
 import { TACTICAL_EASE, TacticalBeacon } from "./motion";
@@ -63,16 +63,17 @@ export function Hero() {
             whileHover={shouldReduceMotion ? undefined : { y: -2 }}
             whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
           >
-            <a
+            <Link
               className="btn alt inline-flex min-h-12 items-center justify-center gap-3 rounded-lg border border-bat-border bg-bat-surface px-5 font-semibold text-white transition hover:bg-bat-elevated"
-              href="#workflow"
+              to="/demo"
             >
-              See the workflow <ArrowDown />
-            </a>
+              Try the demo <Play />
+            </Link>
           </motion.div>
         </motion.div>
         <motion.div className="note" {...fadeUp(0.4)}>
-          Monitoring and automated repairs are still in development.
+          Explore a recorded patrol without an account. Live checks require an
+          approved repository.
         </motion.div>
       </div>
     </section>

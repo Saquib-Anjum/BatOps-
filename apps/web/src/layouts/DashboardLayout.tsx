@@ -1,10 +1,19 @@
 import { type FormEvent, useState } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { Header } from "../components/dashboard/Header";
 import { Sidebar } from "../components/dashboard/Sidebar";
 import { pages } from "../constants/navigation";
 import { patrolSchema } from "../features/patrols/patrol.schema";
+import { parseRepository } from "../features/repositories/parseRepository";
 import { settingsUrl } from "../features/settings/settings.api";
+import { apiError } from "../lib/api-error";
 import { AgentsPage } from "../pages/AgentsPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { ExecutionsPage } from "../pages/ExecutionsPage";
@@ -26,12 +35,17 @@ import {
   useSettingsQuery,
 } from "../store/hooks";
 export function DashboardLayout({ data }: { data: Overview }) {
-  const page = useLocation().pathname.split("/")[2] ?? "";
+  const location = useLocation();
+  const [, , page = "", detail] = location.pathname.split("/");
+  const navigate = useNavigate();
+  const [query, setQuery] = useSearchParams();
   const current = pages.find(([slug]) => slug === page);
   const [open, toggle] = useState(false),
-    [repo, select] = useState(""),
     [notice, set] = useState("");
   const repos = useListQuery("repositories?limit=100");
+  const choices = repos.currentData?.items ?? [];
+  const repo =
+    choices.find((r) => r.id === query.get("repositoryId"))?.id ?? "";
   const settings = useSettingsQuery(undefined);
   const [save, { isLoading }] = useSaveMutation();
   async function change(url: string, body?: unknown) {
@@ -43,11 +57,35 @@ export function DashboardLayout({ data }: { data: Overview }) {
       body,
     });
     if (result.error) {
-      set("Request failed. Check the fields, session and current status.");
-      return false;
+      const status = "status" in result.error ? result.error.status : undefined;
+      set(
+        status === 409
+          ? url === "repositories"
+            ? "Already registered. Choose Create patrol beside the saved repository."
+            : "This patrol has changed. Refresh to see its current status."
+          : status === 400
+            ? "Check the form values and try again."
+            : apiError(result.error),
+      );
+      return;
     }
+    if (url === settingsUrl) {
+      set("Preferences saved.");
+      return;
+    }
+    const item = result.data;
+    if (
+      item &&
+      typeof item === "object" &&
+      "id" in item &&
+      typeof item.id === "string"
+    )
+      return encodeURIComponent(item.id);
     set("Saved successfully.");
-    return true;
+  }
+  async function patrolAction(url: string) {
+    const id = await change(url);
+    if (id) navigate(`/dashboard/patrol/${id}`);
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -64,19 +102,28 @@ export function DashboardLayout({ data }: { data: Overview }) {
         },
       });
     else if (page === "repositories") {
-      if (
-        await change("repositories", {
-          owner: get("owner"),
-          name: get("name"),
-          defaultBranch: get("branch"),
-          healthCheckUrl: get("health") || null,
-          sonarProjectKey: get("sonar") || null,
-          testCommand: "pnpm test",
-          buildCommand: "pnpm build",
-        })
-      )
-        form.reset();
+      const parsed = parseRepository(get("repository"));
+      if (!parsed) {
+        set(
+          "Enter a GitHub URL or an owner/repository pair, such as acme/storefront.",
+        );
+        return;
+      }
+      const id = await change("repositories", {
+        ...parsed,
+        defaultBranch: get("branch"),
+        healthCheckUrl: get("health") || null,
+        sonarProjectKey: get("sonar") || null,
+        testCommand: "pnpm test",
+        buildCommand: "pnpm build",
+      });
+      if (id) navigate(`/dashboard/patrol?repositoryId=${id}`);
     } else {
+      const schedule = get("schedule");
+      if (get("mode") === "scheduled" && !(Date.parse(schedule) > Date.now())) {
+        set("Choose a future date and time in your local time zone.");
+        return;
+      }
       const result = patrolSchema.safeParse({
         repositoryId: repo,
         durationMinutes: Number(get("duration")),
@@ -90,7 +137,16 @@ export function DashboardLayout({ data }: { data: Overview }) {
         set("Check the patrol configuration.");
         return;
       }
-      await change("patrols", result.data);
+      const id = await change("patrols", result.data);
+      if (!id) return;
+      if (get("mode") === "now") {
+        const started = await change(`patrols/${id}/start`);
+        if (!started)
+          set(
+            "Your draft was saved. Check its status below before trying to queue it again.",
+          );
+      }
+      navigate(`/dashboard/patrol/${id}`);
     }
   }
   if (!current) return <Navigate to="/dashboard" replace />;
@@ -98,12 +154,14 @@ export function DashboardLayout({ data }: { data: Overview }) {
     <select
       aria-label="Repository"
       value={repo}
-      onChange={(e) => select(e.target.value)}
+      onChange={(e) =>
+        setQuery(e.target.value ? { repositoryId: e.target.value } : {})
+      }
     >
       <option value="">
         {page === "patrol" ? "Choose a repository" : "All repositories"}
       </option>
-      {repos.data?.items.map((r) => (
+      {choices.map((r) => (
         <option key={r.id} value={r.id}>
           {r.fullName}
         </option>
@@ -119,6 +177,7 @@ export function DashboardLayout({ data }: { data: Overview }) {
           <div className="row">
             <h2>{current[1]}</h2>
             {page &&
+              !detail &&
               page !== "agents" &&
               page !== "settings" &&
               page !== "repositories" &&
@@ -146,7 +205,7 @@ export function DashboardLayout({ data }: { data: Overview }) {
                   isLoading={isLoading}
                   repo={repo}
                   duration={settings.data?.defaultPatrolDuration}
-                  change={change}
+                  change={patrolAction}
                 />
               }
             />
@@ -171,7 +230,17 @@ export function DashboardLayout({ data }: { data: Overview }) {
             />
             <Route path="reports" element={<ReportsPage repo={repo} />} />
             <Route path="quality" element={<QualityPage repo={repo} />} />
-            <Route path="patrol/:id" element={<PatrolDetailsPage />} />
+            <Route
+              path="patrol/:id"
+              element={
+                <PatrolDetailsPage
+                  key={detail}
+                  change={patrolAction}
+                  busy={isLoading}
+                  repositories={choices}
+                />
+              }
+            />
             <Route path="incidents/:id" element={<IncidentDetailsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>{" "}

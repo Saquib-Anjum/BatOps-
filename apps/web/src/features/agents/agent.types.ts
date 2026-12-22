@@ -1,1 +1,1 @@
-export type AgentStatusLabel = "Offline";
+export type AgentStatusLabel = "Status unknown";

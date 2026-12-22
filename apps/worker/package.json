@@ -1,1 +1,18 @@
-{"name":"@batops/worker","private":true,"type":"module","scripts":{"build":"tsc -p tsconfig.json","start":"node --env-file=.env dist/apps/worker/src/main.js"},"dependencies":{"@future-agi/omega-core":"1.4.2","@future-agi/omega-memory":"1.4.2","@future-agi/omega-sdk":"1.4.2"}}
+{
+  "name": "@batops/worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "mkdir -p runs && flock -n -F runs/worker.lock node --import tsx --env-file-if-exists=.env dist/apps/worker/src/main.js",
+    "dev": "mkdir -p runs && flock -n -F runs/worker.lock node --import tsx --env-file-if-exists=.env src/main.ts",
+    "probes": "node --env-file-if-exists=.env --import tsx src/probes.ts",
+    "smoke": "node --import tsx src/smoke.ts"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "1.4.2",
+    "@future-agi/omega-memory": "1.4.2",
+    "@future-agi/omega-sdk": "1.4.2",
+    "@batops/database": "workspace:*"
+  }
+}

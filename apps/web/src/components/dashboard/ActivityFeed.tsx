@@ -1,7 +1,16 @@
 import { useActivityStream } from "../../features/activity/useActivityStream";
-import { Fields } from "../common/Fields";
-export function ActivityFeed({ repo }: { repo: string }) {
-  const { state, filter, setFilter, filtered } = useActivityStream(repo);
+import { ActivityRows } from "./ActivityRows";
+export function ActivityFeed({
+  repo,
+  patrolId,
+}: {
+  repo: string;
+  patrolId?: string;
+}) {
+  const { state, filter, setFilter, filtered } = useActivityStream(
+    repo,
+    patrolId,
+  );
   return (
     <article>
       <small>{state} · Latest 250 events</small>
@@ -11,10 +20,7 @@ export function ActivityFeed({ repo }: { repo: string }) {
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
       />
-      {filtered.length === 0 && <p>No matching activity.</p>}
-      {filtered.map((row) => (
-        <Fields key={String(row.sequence)} item={row} />
-      ))}
+      <ActivityRows rows={filtered} />
     </article>
   );
 }

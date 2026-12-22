@@ -2,33 +2,45 @@ import type { FormProps } from "../../../components/ui/FormProps";
 export function ConnectRepository({ submit, isLoading }: FormProps) {
   return (
     <form onSubmit={submit}>
-      <h3>Register repository</h3>
+      <small className="eyebrow">01 / Repository</small>
+      <h3>Register a GitHub repository</h3>
       <p>
-        Configuration only. GitHub authorization and monitoring are not active.
+        Use a repository you manage. Saving its details does not grant GitHub
+        access. Your operator must enable the GitHub App and configure a worker
+        for this project.
       </p>
       <label>
-        Owner
-        <input required name="owner" />
-      </label>
-      <label>
-        Repository name
-        <input required name="name" />
+        GitHub URL or owner/repository
+        <input
+          name="repository"
+          placeholder="https://github.com/acme/storefront"
+          autoComplete="off"
+          required
+        />
       </label>
       <label>
         Default branch
-        <input required name="branch" defaultValue="main" />
+        <input name="branch" required defaultValue="main" />
       </label>
       <label>
-        HTTPS health endpoint
-        <input type="url" name="health" pattern="https://.*" />
+        Sonar project key (optional)
+        <input name="sonar" autoComplete="off" placeholder="acme_storefront" />
       </label>
       <label>
-        Sonar project key
-        <input name="sonar" />
+        HTTPS health endpoint (optional)
+        <input
+          name="health"
+          type="url"
+          pattern="https://.*"
+          placeholder="https://example.org/health"
+        />
       </label>
-      <small>Checks: pnpm test · pnpm build</small>
-      <button disabled={isLoading} type="submit">
-        Save repository
+      <small>
+        Never enter tokens or passwords. Live review currently checks only an
+        approved src/health.ts module. The URL is saved for future monitoring.
+      </small>
+      <button type="submit" disabled={isLoading}>
+        {isLoading ? "Saving…" : "Save repository"}
       </button>
     </form>
   );

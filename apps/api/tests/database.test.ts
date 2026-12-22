@@ -1,16 +1,21 @@
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { database } from "@batops/database";
 import { prismaAdapter } from "@better-auth/prisma-adapter";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import request from "supertest";
 import { expect, it } from "vitest";
+import { consume } from "../../worker/src/queue.js";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/auth.js";
 import { parseEnv } from "../src/env.js";
 
-it("applies the migration and persists login across API instances in PGlite", async () => {
+it("persists login, enforces ownership and recovers an interrupted fixture in PGlite", async () => {
   const pg = await PGlite.create();
   const migration = await readFile(
     new URL(
@@ -159,6 +164,98 @@ it("applies the migration and persists login across API instances in PGlite", as
       .send(login)
       .expect(200);
     await browser.get("/api/dashboard/overview").expect(200);
+
+    const root = await mkdtemp(join(tmpdir(), "batops-worker-"));
+    try {
+      const fixture = (
+        await browser.post("/api/patrols").send(data).expect(201)
+      ).body;
+      await browser.post(`/api/patrols/${fixture.id}/start`).expect(200);
+      const tick = (repositoryId = repo.id) =>
+        consume(db, repositoryId, root, new AbortController().signal);
+      expect(await tick("different")).toBe(false);
+      await db.repository.update({
+        where: { id: repo.id },
+        data: { sonarProjectKey: "demo" },
+      });
+      expect(
+        await consume(db, repo.id, root, new AbortController().signal, {
+          userId: "not-the-owner",
+          repository: { id: 42, fullName: repo.fullName },
+          project: "demo",
+        }),
+      ).toBe(false);
+      await db.patrol.update({
+        where: { id: fixture.id },
+        data: { scheduledAt: new Date(Date.now() + 3600000) },
+      });
+      expect(await tick()).toBe(false);
+      await db.patrol.update({
+        where: { id: fixture.id },
+        data: { scheduledAt: new Date(0) },
+      });
+      expect(await tick()).toBe(true);
+      expect(await tick()).toBe(false);
+      expect(
+        await db.patrol.findUnique({ where: { id: fixture.id } }),
+      ).toMatchObject({ status: "COMPLETED", leaseOwner: null });
+      const interrupted = (
+        await browser.post("/api/patrols").send(data).expect(201)
+      ).body;
+      const id = interrupted.id;
+      await db.patrol.update({
+        where: { id },
+        data: {
+          status: "INVESTIGATING",
+          leaseOwner: "fixture-dead",
+          leaseUntil: new Date(Date.now() + 60000),
+          executions: { create: { id, status: "INVESTIGATING" } },
+        },
+      });
+      expect(await tick()).toBe(false);
+      // Kill after Omega's disk commit but before the dashboard transaction.
+      const child = spawn(
+        process.execPath,
+        [
+          "--import",
+          "tsx",
+          "--input-type=module",
+          "-e",
+          `
+        import {runWorkflow} from "./apps/worker/src/omega.ts";
+        await runWorkflow(process.argv[1],process.argv[2],async()=>{process.kill(process.pid,"SIGKILL")});
+      `,
+          root,
+          id,
+        ],
+        { env: { PATH: process.env.PATH }, timeout: 20000, stdio: "inherit" },
+      );
+      expect(await once(child, "exit")).toEqual([null, "SIGKILL"]);
+      await db.patrol.update({
+        where: { id },
+        data: { leaseUntil: new Date(0) },
+      });
+      expect(await tick()).toBe(true);
+      expect(await tick()).toBe(false);
+      const history = await readFile(join(root, id, "events.jsonl"), "utf8");
+      expect(history.match(/"event":"started"/g)).toHaveLength(2);
+      expect(history).toContain("recovered");
+      const execution = await db.workflowExecution.findUniqueOrThrow({
+        where: { id },
+      });
+      expect(execution).toMatchObject({ status: "COMPLETED", retryCount: 1 });
+      const where = { workflowExecutionId: id };
+      expect(await db.agentExecution.count({ where })).toBe(2);
+      expect(
+        await db.activityEvent.findMany({
+          where: { ...where, eventType: "checkpoint.created" },
+        }),
+      ).toHaveLength(2);
+      expect(await db.morningReport.count({ where: { patrolId: id } })).toBe(1);
+      await other.get(`/api/executions/${id}`).expect(404);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   } finally {
     await db.$disconnect();
     await server.stop();

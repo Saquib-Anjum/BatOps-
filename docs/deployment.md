@@ -71,7 +71,7 @@ For future schema changes use `pnpm db:dev --name change_name` only on a disposa
 
 Visit /dashboard in a private window. Expect /login. Create a test account, reload the dashboard, sign out and verify that /api/dashboard/overview returns 401. Sign back in, check the same account and repeat in an independent browser. When configured, check the GitHub callback too.
 
-Stop each foreground process with Ctrl+C. Restart the API with `pnpm dev:api` or, after building, `pnpm --filter @batops/api start`. Reopen the tunnel and check both probes. A 503 from readiness indicates database connectivity trouble. Verify credentials and migration status before retrying. Restart the web process with `pnpm dev:web`. There is no worker, recovery engine or PM2 service in Phase 1.
+Stop each foreground process with Ctrl+C. Restart the API with `pnpm dev:api` or, after building, `pnpm --filter @batops/api start`. Reopen the tunnel and check both probes. A 503 from readiness indicates database connectivity trouble. Verify credentials and migration status before retrying. Restart the web process with `pnpm dev:web`. For the isolated Phase 4 worker, follow [startup and restart instructions](crash-recovery.md).
 
 ## Production on Amplify and EC2
 
@@ -124,3 +124,5 @@ curl -i "$api/dashboard/overview" -H "Origin: $origin"
 ```
 
 Hard-refresh /dashboard on Amplify with DevTools Network open. Confirm all API traffic targets EC2. Test email and GitHub login, reload, check overview returns JSON 200, inspect the activity stream for text/event-stream, and sign out. A blocked third-party cookie can cause repeated 401s even with SameSite=None, Secure and credentials included. Check browser cookie diagnostics. For reliable sessions use HTTPS sibling domains under one registrable domain and update both origins and the GitHub callback together. Retain exact origin checks and CSRF protection.
+
+For the opt-in health review worker see [Phase 5 setup](agent-integration.md). Leave the default fixture mode in place unless an operator has configured and verified a dedicated demo repository. No production services are changed by these instructions.
