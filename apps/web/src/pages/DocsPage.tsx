@@ -159,9 +159,13 @@ export function DocsPage() {
       <main className="wrap manual">
         <aside>
           <small className="eyebrow">Documentation</small>
-          <label className="search">
-            <Search />
+          <label className="search flex min-w-0 items-center gap-3 rounded-lg border border-bat-border bg-bat-surface px-3 py-2 transition focus-within:border-bat-gold focus-within:ring-2 focus-within:ring-bat-gold/20">
+            <Search
+              className="h-4 w-4 shrink-0 text-bat-muted"
+              aria-hidden="true"
+            />
             <input
+              className="min-w-0 flex-1 border-0 bg-transparent py-2 text-sm text-bat-text outline-none placeholder:text-bat-muted"
               type="search"
               aria-label="Search documentation"
               placeholder="Search guides"

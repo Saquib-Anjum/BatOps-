@@ -1,9 +1,18 @@
 import { ArrowRight } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { Link } from "react-router-dom";
 import { Brand } from "../common/Brand";
+import { TACTICAL_EASE } from "./motion";
+
 export function Navbar() {
+  const shouldReduceMotion = useReducedMotion();
+
   return (
-    <header>
+    <motion.header
+      initial={shouldReduceMotion ? false : { opacity: 0, y: -12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, ease: TACTICAL_EASE }}
+    >
       <div className="wrap row flex min-h-20 items-center justify-between">
         <Brand />
         <nav className="hidden items-center gap-8 text-zinc-300 md:flex">
@@ -26,6 +35,6 @@ export function Navbar() {
           </Link>
         </div>
       </div>
-    </header>
+    </motion.header>
   );
 }
