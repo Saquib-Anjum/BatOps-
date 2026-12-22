@@ -5,14 +5,16 @@
   "scripts": {
     "dev:web": "pnpm --filter @batops/web dev",
     "dev:api": "pnpm --filter @batops/api dev",
-    "dev:worker": "node -e \"console.error('Worker unavailable until Phase 4');process.exit(1)\"",
+    "dev:worker": "pnpm --filter @batops/worker dev",
     "lint": "biome check apps packages",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --maxWorkers=1",
-    "build": "pnpm typecheck && pnpm --filter @batops/api build && pnpm --filter @batops/web build",
+    "build": "pnpm typecheck && pnpm --filter @batops/api build && pnpm --filter @batops/web build && pnpm --filter @batops/worker build",
     "db:generate": "pnpm --filter @batops/database exec prisma generate",
     "db:migrate": "pnpm --filter @batops/database exec prisma migrate deploy",
-    "db:dev": "pnpm --filter @batops/database exec prisma migrate dev"
+    "db:dev": "pnpm --filter @batops/database exec prisma migrate dev",
+    "demo:recovery": "mkdir -p apps/worker/runs && flock -n -F apps/worker/runs/worker.lock node --import tsx apps/api/tests/demo/run.ts",
+    "demo:watch": "flock -n -F apps/worker/runs/worker.lock node --import tsx apps/worker/src/overnight.ts"
   },
   "dependencies": {},
   "devDependencies": {

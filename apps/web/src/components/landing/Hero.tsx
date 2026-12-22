@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight } from "lucide-react";
+import { ArrowRight, Play } from "lucide-react";
 import { Link } from "react-router-dom";
 import { NightSky } from "./NightSky";
 export function Hero() {
@@ -27,15 +27,16 @@ export function Hero() {
           >
             Get started <ArrowRight />
           </Link>
-          <a
+          <Link
             className="btn alt inline-flex min-h-12 items-center justify-center gap-3 rounded-lg border border-bat-border bg-bat-surface px-5 font-semibold text-white transition hover:-translate-y-0.5 hover:bg-bat-elevated"
-            href="#workflow"
+            to="/demo"
           >
-            See the workflow <ArrowDown />
-          </a>
+            Try the demo <Play />
+          </Link>
         </div>
         <div className="note">
-          Monitoring and automated repairs are still in development.
+          Explore a recorded patrol without an account. Live checks require an
+          approved repository.
         </div>
       </div>
     </section>

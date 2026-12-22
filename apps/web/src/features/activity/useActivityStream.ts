@@ -2,15 +2,20 @@ import { useEffect, useState } from "react";
 import { apiBase } from "../../constants/config";
 import { useDebounce } from "../../hooks/useDebounce";
 import type { ActivityEvent } from "./activity.types";
-export function useActivityStream(repo: string) {
+import { mergeActivity } from "./rows";
+export function useActivityStream(repo: string, patrolId?: string) {
   const [rows, setRows] = useState<ActivityEvent[]>([]),
     [state, setState] = useState("Connecting"),
     [filter, setFilter] = useState("");
   useEffect(() => {
+    setRows([]);
+    setState("Connecting");
     const source = new EventSource(
       apiBase +
         "activity/stream?" +
-        new URLSearchParams(repo ? { repositoryId: repo } : {}),
+        new URLSearchParams(
+          patrolId ? { patrolId } : repo ? { repositoryId: repo } : {},
+        ),
       { withCredentials: true },
     );
     source.onopen = () => setState("Connected");
@@ -18,12 +23,13 @@ export function useActivityStream(repo: string) {
       setState(source.readyState === 2 ? "Disconnected" : "Reconnecting");
     source.onmessage = (e) => {
       const row: ActivityEvent = JSON.parse(e.data);
-      setRows((old) =>
-        [row, ...old.filter((r) => r.sequence !== row.sequence)].slice(0, 250),
-      );
+      setRows((old) => mergeActivity(old, row));
     };
-    return () => source.close();
-  }, [repo]);
+    return () => {
+      source.onmessage = null;
+      source.close();
+    };
+  }, [repo, patrolId]);
   const search = useDebounce(filter);
   const filtered = rows.filter((row) =>
     [row.agentName, row.message, row.severity]

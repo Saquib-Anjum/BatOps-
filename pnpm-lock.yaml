@@ -139,6 +139,9 @@ importers:
 
   apps/worker:
     dependencies:
+      '@batops/database':
+        specifier: workspace:*
+        version: link:../../packages/database
       '@future-agi/omega-core':
         specifier: 1.4.2
         version: 1.4.2

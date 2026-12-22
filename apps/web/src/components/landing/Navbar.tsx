@@ -9,6 +9,7 @@ export function Navbar() {
         <nav className="hidden items-center gap-8 text-zinc-300 md:flex">
           <a href="/#features">Features</a>
           <a href="/#workflow">How it works</a>
+          <Link to="/demo">Demo</Link>
           <Link to="/docs">Docs</Link>
           <a href="https://github.com/Saquib-Anjum/BatOps-">GitHub ↗</a>
         </nav>

@@ -11,7 +11,7 @@ const guide = [
     slug: "start",
     title: "Quick start",
     intro:
-      "Save your first patrol as a draft. You can try the full configuration flow without giving BatOps access to your source code.",
+      "Try the recorded demo without signing in, or create an account to save your repository and patrol settings.",
     steps: [
       [
         "Create your account",
@@ -19,11 +19,11 @@ const guide = [
       ],
       [
         "Register a repository",
-        "Open Repositories in the dashboard. Enter the owner, repository name and default branch, then select Save repository. Only register projects you’re authorized to manage.",
+        "Open Repositories in the dashboard. Paste a GitHub URL, check the default branch and select Save repository. Only register projects you’re authorized to manage.",
       ],
       [
         "Save a draft",
-        "Open Night Patrol, choose your repository and leave the schedule blank. Select Save patrol. Check the list for DRAFT and open View patrol to review it.",
+        "Night Patrol opens with your repository selected. Choose Save a draft and select Save patrol. On Patrol details, choose Queue patrol when ready.",
       ],
     ],
     action: "Create account",
@@ -37,7 +37,7 @@ const guide = [
     steps: [
       [
         "Identify the project",
-        "For example, for github.com/acme/storefront enter acme as owner and storefront as repository name. Replace main if the default branch differs.",
+        "For example, enter acme/storefront or https://github.com/acme/storefront. Replace main if the default branch differs.",
       ],
       [
         "Add optional checks",
@@ -55,19 +55,19 @@ const guide = [
     slug: "patrols",
     title: "Schedule a patrol",
     intro:
-      "A patrol request describes when and how often to check a repository. Requests persist, but the worker is offline.",
+      "Only a worker configured for your account and repository can process a queued patrol. Ask your operator to confirm access before scheduling.",
     steps: [
       [
-        "Choose a check frequency",
-        "Duration is 1–1,440 minutes. The interval is 10–3,600 seconds. Set 1–3 repair attempts. For a six-hour window, try 360 minutes and a 60-second interval.",
+        "Choose a repository",
+        "The current review worker checks one approved src/health.ts module per patrol. Advanced preferences are saved for future monitoring.",
       ],
       [
         "Choose draft or scheduled",
-        "Leave the schedule empty to create a draft, or enter a future time in your browser’s local time zone. Scheduled requests enter QUEUED immediately. The browser converts the time to UTC.",
+        "Choose Save a draft, Queue now or Schedule for later. Enter scheduled times in your local time zone. Scheduled requests enter QUEUED immediately. The browser converts the time to UTC.",
       ],
       [
         "Queue or cancel",
-        "Use Queue patrol on a draft. You can cancel a draft or queued request. QUEUED confirms storage only. No monitoring, repair or pull request runs yet.",
+        "Use Queue patrol on a draft. You can cancel a draft or queued request. QUEUED confirms storage only. Watch Patrol details for the first worker event.",
       ],
     ],
     action: "Open Night Patrol",
@@ -89,7 +89,7 @@ const guide = [
       ],
       [
         "Review results",
-        "Pull Requests and Quality Reports list available records. In Morning Reports, choose Export Markdown on an existing report. Automatic generation is still in development.",
+        "Pull Requests and Quality Reports list available records. In Morning Reports, choose Export Markdown on an existing report. The report lists checks and any outstanding review.",
       ],
     ],
     action: "View activity",
@@ -133,7 +133,7 @@ const guide = [
       ],
       [
         "Patrol still queued",
-        "This is expected while the worker is offline. You can cancel a queued request. A connected activity stream can remain empty even when the API is healthy.",
+        "Check the scheduled time and ask your operator to verify the worker and repository configuration. You can cancel a queued request. A connected activity stream can remain empty even when the API is healthy.",
       ],
     ],
     action: "Sign in",

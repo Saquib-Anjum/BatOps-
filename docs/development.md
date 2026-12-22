@@ -75,8 +75,7 @@ curl.exe -i http://localhost:5000/api/ready
 ```
 
 The health probe checks process liveness. The readiness probe checks database
-connectivity; it does not prove that migrations are current. The worker is not
-available in the current phase, so queued patrols are not executed.
+connectivity. Check migrations separately. See [fixture worker setup](crash-recovery.md) for controlled patrol execution.
 
 ## Database and verification
 
@@ -124,3 +123,9 @@ change:
 Keep route slugs stable in `apps/web/src/pages/DocsPage.tsx`; existing links
 and bookmarked guide pages depend on them. Update `README.md` when the normal
 developer workflow changes.
+
+## Try the frontend
+
+Run `pnpm dev:web` and open http://localhost:5173/demo for the recorded walkthrough. The demo requires no login, API or provider credentials. Use the second step to compare the original and repaired checks against different HTTP responses.
+
+For personal patrols, start the configured API and sign in. Choose **Repositories**, paste a GitHub URL and save it. The app selects the project in **Night Patrol**. Save a draft, queue immediately or choose a future local time. **Patrol details** shows activity for that request and the report when available. A queued request can remain pending until an operator configures the [worker](agent-integration.md) for that account and repository.

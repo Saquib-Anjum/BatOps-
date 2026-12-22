@@ -25,7 +25,7 @@ activePatrol and latestReport when the database is attached.
   durationMinutes (1-1440), monitoringInterval (10-3600 seconds), maxRepairAttempts
   (1-3) and a future ISO scheduledAt with UTC offset. Scheduled requests enter
   QUEUED; otherwise POST /patrols/:id/start queues a DRAFT. POST /patrols/:id/cancel
-  cancels a draft or queued request. No worker consumes these requests yet.
+  cancels a draft or queued request. Workers consume due requests only for the explicitly configured repository. Review mode also checks the configured owner and project.
 - GET /incidents, /executions, /pull-requests and /reports and their /:id details.
   GET /executions/:id/steps, /quality/reports, /quality/repositories/:id and
   /reports/:id/export (Markdown). Filter patrols, incidents and executions by

@@ -1,3 +1,3 @@
 import type { AgentStatusLabel } from "./agent.types";
-// Worker status is unavailable until the worker is connected.
-export const workerStatus: AgentStatusLabel = "Offline";
+// The API does not expose a global worker heartbeat.
+export const workerStatus: AgentStatusLabel = "Status unknown";

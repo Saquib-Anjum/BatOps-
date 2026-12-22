@@ -14,6 +14,11 @@ vi.mock("../store/hooks", () => ({
 }));
 it.each([
   ["/docs", "Quick start"],
+  ["/demo", "Recorded demo"],
+  ["/demo", "Download Markdown report"],
+  ["/", "Try the demo"],
+  ["/dashboard", "Add repository"],
+  ["/dashboard/patrol/fixture", "Queue patrol"],
   ["/docs/patrols", "Schedule a patrol"],
   ["/docs/missing", "Page not found"],
   ["/", "Reliability"],

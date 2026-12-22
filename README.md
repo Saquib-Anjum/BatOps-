@@ -66,10 +66,8 @@ The current repository provides the web foundation and operations API:
 - Public documentation pages at `/docs`.
 
 Repository registration stores configuration; it does not grant GitHub access.
-Patrol requests can be queued, but the worker currently does not consume them.
-Monitoring, automated repair, quality-provider execution, pull request
-creation, and morning report generation are not live capabilities in this
-phase. The UI and tests distinguish fixtures from live data.
+The [worker](docs/agent-integration.md) defaults to controlled fixtures. Opt-in review mode supports a single authorized TypeScript health module, isolated checks and local candidate commits.
+General repository repairs, automated publication and live overnight monitoring remain pending. Review mode reports missing exact-commit quality evidence as unverified.
 
 ## Architecture
 
@@ -212,11 +210,11 @@ Open `http://localhost:5173`. The in-app user guide is available at
 | pnpm db:migrate | Apply committed migrations to the configured direct database |
 | pnpm dev:web | Start @batops/web on localhost:5173 |
 | pnpm dev:api | Start @batops/api on 127.0.0.1:5000 with apps/api/.env |
-| pnpm dev:worker | Reports that the worker is unavailable in the current phase |
+| pnpm dev:worker | Start the Linux Omega worker in the configured mode |
 | pnpm lint | Check source with Biome |
 | pnpm typecheck | Check all TypeScript sources |
 | pnpm test | Run the Vitest suite with one worker and disposable database fixtures |
-| pnpm build | Type-check and build the API and web app |
+| pnpm build | Type-check and build the API, web app and worker |
 
 The browser uses Better Auth's React client with HTTP-only session cookies.
 Express derives user identity from the session and enforces ownership.
@@ -252,6 +250,8 @@ currently unsupported operations.
 - Human review is required before merge or deployment.
 
 ## Documentation
+
+- [Phase 6 recovery demo and six-hour watch](docs/phase-6-demo.md)
 
 - [Developer guide](docs/development.md) — setup, configuration, verification,
   security, and documentation workflow.
