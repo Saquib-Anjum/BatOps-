@@ -264,3 +264,5 @@ When adding a feature, document the supported workflow, configuration,
 security boundaries, expected result, and current limitations. Clearly label
 fixtures, mocks, and unavailable integrations.
 
+
+For a public TypeScript repository with a failing push workflow, see [CI patrol setup and verification](docs/ci-review.md).

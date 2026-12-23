@@ -1,15 +1,18 @@
+import { unlink } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { database } from "@batops/database";
 import { credentials, loadWorkerToken, required, sonar } from "./access.js";
+import { atomic } from "./omega.js";
 import { consume } from "./queue.js";
 import { reviewConfig } from "./review.js";
 
 async function main() {
+  const ci = process.env.BATOPS_MODE === "ci";
   const review =
-    process.env.BATOPS_MODE === "review" ? reviewConfig() : undefined;
+    ci || process.env.BATOPS_MODE === "review" ? reviewConfig(ci) : undefined;
   if (
     process.env.BATOPS_MODE &&
-    !["review", "fixture"].includes(process.env.BATOPS_MODE)
+    !["review", "ci", "fixture"].includes(process.env.BATOPS_MODE)
   )
     throw Error("Invalid mode");
   const url = required(
@@ -19,8 +22,8 @@ async function main() {
     review ? "BATOPS_REVIEW_REPOSITORY_ID" : "BATOPS_FIXTURE_REPOSITORY_ID",
   );
   if (!url || !id || !/^([a-f0-9]{8}-([a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(id))
-    throw Error("Missing fixture configuration");
-  if (review) {
+    throw Error("Missing worker configuration");
+  if (review && !ci) {
     await loadWorkerToken(process.cwd());
     await credentials();
     sonar();
@@ -31,14 +34,41 @@ async function main() {
     process.once(event, () => stop.abort());
   try {
     console.log(
-      review
-        ? "Health review worker started"
-        : "Controlled fixture worker started",
+      ci
+        ? "Public CI review worker started"
+        : review
+          ? "Health review worker started"
+          : "Controlled fixture worker started",
     );
     let failures = 0;
     while (!stop.signal.aborted) {
       try {
-        await consume(db, id, "runs", stop.signal, review);
+        const worked = await consume(db, id, "runs", stop.signal, review);
+        if (!worked && review && !stop.signal.aborted) {
+          const bound = await db.repository.findFirst({
+            where: {
+              id,
+              userId: review.userId,
+              fullName: review.repository.fullName,
+              ...(review.ci
+                ? { defaultBranch: review.ci.branch }
+                : { sonarProjectKey: review.project }),
+              OR: [
+                { githubRepositoryId: null },
+                { githubRepositoryId: String(review.repository.id) },
+              ],
+            },
+            select: { fullName: true },
+          });
+          if (bound)
+            await atomic("runs", "worker-status.json", {
+              time: Date.now(),
+              userId: review.userId,
+              repositoryId: id,
+              fullName: bound.fullName,
+              mode: ci ? "ci" : "review",
+            });
+        }
         failures = 0;
       } catch {
         console.error("Worker queue unavailable");
@@ -49,6 +79,7 @@ async function main() {
       }).catch(() => undefined);
     }
   } finally {
+    if (review) await unlink("runs/worker-status.json").catch(() => undefined);
     await db.$disconnect();
   }
 }

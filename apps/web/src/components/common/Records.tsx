@@ -23,7 +23,11 @@ export function Records({
     isError,
     error,
     refetch,
-  } = useListQuery(`${url + (url.includes("?") ? "&" : "?")}offset=${offset}`);
+  } = useListQuery(`${url + (url.includes("?") ? "&" : "?")}offset=${offset}`, {
+    pollingInterval: /^(incidents|reports|executions)(\?|$)/.test(url)
+      ? 15000
+      : 0,
+  });
   if (isError)
     return (
       <button type="button" onClick={refetch}>

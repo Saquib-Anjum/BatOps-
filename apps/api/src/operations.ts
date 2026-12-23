@@ -5,6 +5,7 @@ import {
   State,
 } from "../../../packages/database/src/generated/enums.js";
 import type { database } from "../../../packages/database/src/index.js";
+import { publicCI } from "./public-ci.js";
 
 type DB = ReturnType<typeof database>;
 const slug = z
@@ -116,6 +117,25 @@ export function operations(db: DB) {
     userId: user(res),
     repositoryId: filters(res).repositoryId,
     id: filters(res).patrolId,
+  });
+  r.get("/repositories/:id/ci", async (req, res) => {
+    const repository = await db.repository.findFirst({
+      where: { id: req.params.id, userId: user(res) },
+      select: { fullName: true, defaultBranch: true },
+    });
+    if (!repository) return missing(res);
+    try {
+      return res.json(
+        await publicCI(repository.fullName, repository.defaultBranch),
+      );
+    } catch {
+      return res.status(502).json({
+        error: {
+          code: "UNAVAILABLE",
+          message: "Public GitHub Actions data unavailable.",
+        },
+      });
+    }
   });
   r.get("/repositories", async (_, res) =>
     res.json({
@@ -230,6 +250,7 @@ export function operations(db: DB) {
   r.get("/incidents", async (_, res) =>
     res.json({
       items: await db.incident.findMany({
+        omit: { repairPlan: true },
         where: {
           patrol: scope(res),
           severity: filters(res).severity,
@@ -241,10 +262,25 @@ export function operations(db: DB) {
     }),
   );
   r.get("/incidents/:id", async (req, res) => {
-    const item = await db.incident.findFirst({
-      where: { id: req.params.id, patrol: { userId: user(res) } },
-      include: { executions: true },
-    });
+    const item = await db.$transaction((tx) =>
+      tx.incident.findFirst({
+        where: { id: req.params.id, patrol: { userId: user(res) } },
+        include: {
+          repository: { select: { fullName: true } },
+          executions: { orderBy: { createdAt: "desc" } },
+          attempts: {
+            where: {
+              workflow: {
+                patrol: { userId: user(res) },
+                incidentId: req.params.id,
+              },
+            },
+            orderBy: { attemptNumber: "desc" },
+          },
+          prs: { orderBy: { createdAt: "desc" } },
+        },
+      }),
+    );
     return item ? res.json(item) : missing(res);
   });
   r.post("/incidents/:id/retry", async (req, res) =>

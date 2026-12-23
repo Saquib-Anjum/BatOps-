@@ -7,7 +7,7 @@ import {
   readFile,
   rename,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   type AgentWorkflow,
   type AgentWorkflowCheckpoint,
@@ -15,6 +15,7 @@ import {
   OmegaRuntime,
   ProviderRegistry,
 } from "@future-agi/omega-core";
+import { ciReviewer } from "./ci-review.js";
 import { type Result, type Review, reviewer } from "./review.js";
 
 const investigation = {
@@ -98,15 +99,23 @@ export async function runWorkflow(
 ) {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(runId))
     throw Error("Invalid fixture run ID");
-  const dir = join(root, runId);
+  const dir = resolve(root, runId);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   if (!(await lstat(dir)).isDirectory()) throw Error("Invalid run directory");
-  const live = review ? reviewer(review, dir, runId, signal) : undefined;
+  const live = review?.ci
+    ? ciReviewer(review, dir, runId, signal)
+    : review
+      ? reviewer(review, dir, runId, signal)
+      : undefined;
   const workflow = live
     ? {
         ...graph,
-        id: review?.demo ? "batops-demo-v1" : "batops-health-v1",
-        name: "Health range review",
+        id: review?.ci
+          ? "batops-ci-v1"
+          : review?.demo
+            ? "batops-demo-v1"
+            : "batops-health-v1",
+        name: review?.ci ? "GitHub Actions review" : "Health range review",
       }
     : graph;
   const previous = await load(dir, runId, workflow.id);
@@ -152,7 +161,7 @@ export async function runWorkflow(
     await publish(previous);
     if (previous.checkpoint.phase === "finished") return;
   }
-  const model = live ? "health-review" : "fixture";
+  const model = review?.ci ? "ci-review" : live ? "health-review" : "fixture";
   const providers = new ProviderRegistry().register({
     id: model,
     supports: ["text"],
@@ -167,7 +176,9 @@ export async function runWorkflow(
         }
         if (
           agent.id !== "DarkKnight" ||
-          !JSON.stringify(messages).includes("incorrect-health-range")
+          !JSON.stringify(messages).includes(
+            review?.ci ? "failed-ci" : "incorrect-health-range",
+          )
         )
           throw Error("Missing investigation");
         const change = await live.repair();
@@ -193,9 +204,11 @@ export async function runWorkflow(
     agents: ["BatSignal", "DarkKnight"].map((id) => ({
       id,
       name: id,
-      instructions: live
-        ? "Review the authorized health module"
-        : "Controlled fixture only",
+      instructions: review?.ci
+        ? "Review the approved failed push run"
+        : live
+          ? "Review the authorized health module"
+          : "Controlled fixture only",
       model,
     })),
     maxConcurrency: 1,
@@ -218,7 +231,14 @@ export async function runWorkflow(
       await publish(saved);
     },
   });
-  const input = { input: live ? "health-review" : "fixture-service", signal };
+  const input = {
+    input: review?.ci
+      ? "ci-review"
+      : live
+        ? "health-review"
+        : "fixture-service",
+    signal,
+  };
   const result = previous
     ? await runner.resume(workflow, input, {
         checkpoint: previous.checkpoint,

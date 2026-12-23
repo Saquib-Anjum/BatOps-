@@ -44,7 +44,8 @@ it("persists login, enforces ownership and recovers an interrupted fixture in PG
     BETTER_AUTH_URL: "http://localhost:5000",
     BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
   });
-  const db = database(env.DATABASE_URL);
+  // Serialize the fixture queries on PGlite’s single PostgreSQL session.
+  const db = database(env.DATABASE_URL, 1);
   try {
     const instance = () =>
       createApp(
@@ -105,6 +106,7 @@ it("persists login, enforces ownership and recovers an interrupted fixture in PG
       .send({ defaultBranch: "evil" })
       .expect(404);
     await other.delete(`${repositories}/${repo.id}`).expect(404);
+    await other.get(`${repositories}/${repo.id}/ci`).expect(404);
     await browser
       .patch("/api/settings")
       .send({ defaultPatrolDuration: 120 })
@@ -262,6 +264,52 @@ it("persists login, enforces ownership and recovers an interrupted fixture in PG
       ).toHaveLength(2);
       expect(await db.morningReport.count({ where: { patrolId: id } })).toBe(1);
       await other.get(`/api/executions/${id}`).expect(404);
+      const failed = (await browser.post("/api/patrols").send(data).expect(201))
+        .body;
+      await browser.post(`/api/patrols/${failed.id}/start`).expect(200);
+      const owner = await db.repository.findUniqueOrThrow({
+        where: { id: repo.id },
+      });
+      await consume(db, repo.id, root, new AbortController().signal, {
+        userId: owner.userId,
+        repository: { id: 42, fullName: owner.fullName },
+        project: "demo",
+        demo: {
+          async prepare() {
+            throw Error("private failure data");
+          },
+          async observe() {},
+        },
+      });
+      const incidents = (
+        await browser.get(`/api/incidents?patrolId=${failed.id}`).expect(200)
+      ).body.items;
+      expect(incidents).toHaveLength(1);
+      const detail = `/api/incidents/${incidents[0].id}`;
+      await other.get(detail).expect(404);
+      const record = (await browser.get(detail).expect(200)).body;
+      expect(record).toMatchObject({
+        title: "[Demo] Review stopped during investigation",
+        attempts: [],
+        prs: [],
+        executions: [{ status: "NEEDS_REVIEW" }],
+      });
+      await db.repairAttempt.create({
+        data: {
+          incidentId: record.id,
+          workflowExecutionId: failed.id,
+          attemptNumber: 1,
+          branchName: "fixture",
+          changedFiles: ["example.ts"],
+          testStatus: "FAILED",
+          qualityGateStatus: "UNKNOWN",
+          status: "NEEDS_REVIEW",
+        },
+      });
+      expect(
+        (await browser.get(detail).expect(200)).body.attempts,
+      ).toMatchObject([{ testStatus: "FAILED", changedFiles: ["example.ts"] }]);
+      expect(JSON.stringify(record)).not.toContain("private failure data");
     } finally {
       await rm(root, { recursive: true, force: true });
     }

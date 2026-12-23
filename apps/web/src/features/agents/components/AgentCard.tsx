@@ -17,7 +17,7 @@ export function AgentCard({
       <p className="basis-full flex min-w-0 flex-wrap items-center gap-2 text-sm leading-6 text-bat-secondary">
         <span>{specialty}</span>
         <span aria-hidden="true">·</span>
-        <AgentStatus />
+        <AgentStatus name={name} />
       </p>
     </article>
   );

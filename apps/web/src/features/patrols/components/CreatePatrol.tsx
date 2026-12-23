@@ -15,7 +15,7 @@ export function CreatePatrol({
       <h3>Choose when to queue your patrol</h3>
       <p>
         {repo
-          ? "Only a configured worker can claim this request. Live review checks the approved src/health.ts module once."
+          ? "A configured worker checks the approved commit once. CI mode can generate a local patch for a failed push. Health mode checks src/health.ts."
           : "Select a repository above or register one first."}
       </p>
       <label>
