@@ -190,7 +190,10 @@ export function DashboardLayout({ data }: { data: Overview }) {
           )}
           {notice && <p role="status">{notice}</p>}
           <Routes>
-            <Route index element={<DashboardPage data={data} />} />
+            <Route
+              index
+              element={<DashboardPage data={data} repositories={choices} />}
+            />
             <Route
               path="repositories"
               element={
@@ -222,7 +225,10 @@ export function DashboardLayout({ data }: { data: Overview }) {
             />
             <Route path="agents" element={<AgentsPage />} />
             <Route path="activity" element={<LiveActivityPage repo={repo} />} />
-            <Route path="incidents" element={<IncidentsPage repo={repo} />} />
+            <Route
+              path="incidents"
+              element={<IncidentsPage repo={repo} repositories={choices} />}
+            />
             <Route path="executions" element={<ExecutionsPage repo={repo} />} />
             <Route
               path="pull-requests"

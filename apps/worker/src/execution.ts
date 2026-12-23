@@ -18,6 +18,7 @@ export function execute(
     input?: string;
     env?: Record<string, string>;
     timeout?: number;
+    onCheckFailure?: (output: string) => void;
   } = {},
 ): Promise<string> {
   signal.throwIfAborted();
@@ -57,6 +58,8 @@ export function execute(
     child.once("close", (code) => {
       clearTimeout(timer);
       signal.removeEventListener("abort", stop);
+      if (!failed && !signal.aborted && code === 1)
+        options.onCheckFailure?.(Buffer.concat(buffers).toString("utf8"));
       if (failed || code !== 0 || signal.aborted)
         reject(Error("Bounded subprocess failed"));
       else resolve(Buffer.concat(buffers).toString("utf8"));
@@ -81,41 +84,8 @@ export async function propose(
   source: string,
   signal: AbortSignal,
 ) {
-  const home = homedir();
   const prompt = `Return only raw TypeScript source without markdown. Keep the exported signature. Fix isHealthy to accept exactly HTTP 200 through 299 inclusive. Use only comparisons with status and integer constants joined by &&. No comments or imports. Current source:\n${validateModule(source)}`;
-  const answer = await execute(
-    dir,
-    join(home, ".local/bin/tirion"),
-    [
-      "--in-process",
-      "--access",
-      "manual",
-      "--deny-tool",
-      "*",
-      "--no-subagents",
-      "--no-memory-auto-save",
-      "--shell-sandbox",
-      "required",
-      "--prompt-permission-mode",
-      "fail-on-ask",
-      "--max-model-requests",
-      "1",
-      "--timeout",
-      "100",
-      "--prompt",
-      "-",
-    ],
-    signal,
-    {
-      input: prompt,
-      timeout: 110000,
-      env: {
-        ...minimal,
-        HOME: home,
-        PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
-      },
-    },
-  );
+  const answer = await askTirion(dir, prompt, signal);
   return validateModule(
     `${answer.trim().replace(/^```(?:typescript|ts)?\s*|\s*```$/g, "")}\n`,
   );
@@ -206,4 +176,45 @@ export async function verify(dir: string, source: string, signal: AbortSignal) {
         Array.from({ length: 501 }, (_, i) => i >= 100 && i < 200),
       ),
   };
+}
+
+export async function askTirion(
+  dir: string,
+  prompt: string,
+  signal: AbortSignal,
+) {
+  const home = homedir();
+  return execute(
+    dir,
+    join(home, ".local/bin/tirion"),
+    [
+      "--in-process",
+      "--access",
+      "manual",
+      "--deny-tool",
+      "*",
+      "--no-subagents",
+      "--no-memory-auto-save",
+      "--shell-sandbox",
+      "required",
+      "--prompt-permission-mode",
+      "fail-on-ask",
+      "--max-model-requests",
+      "1",
+      "--timeout",
+      "100",
+      "--prompt",
+      "-",
+    ],
+    signal,
+    {
+      input: prompt,
+      timeout: 110000,
+      env: {
+        ...minimal,
+        HOME: home,
+        PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+      },
+    },
+  );
 }

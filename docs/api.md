@@ -27,6 +27,8 @@ activePatrol and latestReport when the database is attached.
   QUEUED; otherwise POST /patrols/:id/start queues a DRAFT. POST /patrols/:id/cancel
   cancels a draft or queued request. Workers consume due requests only for the explicitly configured repository. Review mode also checks the configured owner and project.
 - GET /incidents, /executions, /pull-requests and /reports and their /:id details.
+  Incident details include the repository name, executions, repair attempts and pull requests. Filter incidents by patrolId to see a single patrol. A stopped health review records the last stage and guidance. GitHub Actions notifications do not start repairs.
+- GET /repositories/:id/ci looks up the latest public GitHub Actions run for the saved default branch, up to 100 jobs and the first 100 annotations for the first failed job. It uses no GitHub credentials. Private data and rate-limited requests may be unavailable.
   GET /executions/:id/steps, /quality/reports, /quality/repositories/:id and
   /reports/:id/export (Markdown). Filter patrols, incidents and executions by
   status or repositoryId; incidents and activity also support severity.

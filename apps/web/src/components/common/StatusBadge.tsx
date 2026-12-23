@@ -5,7 +5,7 @@ export function StatusBadge({ value }: { value: string }) {
       role="status"
     >
       <span
-        className="mr-1.5 h-1.5 w-1.5 rounded-full bg-zinc-500"
+        className={`mr-1.5 h-1.5 w-1.5 rounded-full ${value.startsWith("Online") ? "bg-emerald-400" : "bg-zinc-500"}`}
         aria-hidden="true"
       />
       {value}

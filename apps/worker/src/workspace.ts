@@ -50,7 +50,7 @@ export async function fetchBase(
   dir: string,
   name: string,
   revision: string,
-  token: string,
+  token: string | null,
   signal: AbortSignal,
 ) {
   if (
@@ -74,11 +74,13 @@ export async function fetchBase(
     ],
     signal,
     undefined,
-    {
-      GIT_CONFIG_COUNT: "1",
-      GIT_CONFIG_KEY_0: "http.https://github.com/.extraHeader",
-      GIT_CONFIG_VALUE_0: `Authorization: Basic ${auth}`,
-    },
+    token === null
+      ? {}
+      : {
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: "http.https://github.com/.extraHeader",
+          GIT_CONFIG_VALUE_0: `Authorization: Basic ${auth}`,
+        },
   );
 }
 

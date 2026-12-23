@@ -1,11 +1,36 @@
 import { randomUUID } from "node:crypto";
 import type { database } from "@batops/database";
+import { readRun } from "./ci-review.js";
 import { runWorkflow } from "./omega.js";
 import type { Review } from "./review.js";
 
 type Db = ReturnType<typeof database>;
 const leaseMs = 30000;
 const active = ["INVESTIGATING", "GENERATING_FIX", "TESTING"] as const;
+function stoppedReview(
+  status: string,
+  demo: boolean,
+  timeout: boolean,
+  ci = false,
+) {
+  const guidance =
+    status === "INVESTIGATING"
+      ? ci
+        ? "Check the approved public branch, commit, failing push run and sandbox dependencies."
+        : "Check repository access and the approved src/health.ts regression."
+      : status === "GENERATING_FIX"
+        ? "Check Tirion availability and configuration."
+        : status === "TESTING"
+          ? ci
+            ? "Check sandbox build, test and lint results and confirm the approved branch head is unchanged."
+            : "Check local validation and Sonar results."
+          : "Check the review workflow configuration.";
+  return {
+    title: `${demo ? "[Demo] " : ""}Review ${timeout ? "timed out" : "stopped"} during ${status === "INVESTIGATING" ? "investigation" : status === "GENERATING_FIX" ? "repair generation" : "testing"}`,
+    description: `${guidance} No PR was published.`,
+  };
+}
+
 export async function consume(
   db: Db,
   repositoryId: string,
@@ -13,7 +38,13 @@ export async function consume(
   signal: AbortSignal,
   review?: Review,
 ) {
-  const prefix = review?.demo ? "demo-" : review ? "review-" : "fixture-";
+  const prefix = review?.ci
+    ? "ci-"
+    : review?.demo
+      ? "demo-"
+      : review
+        ? "review-"
+        : "fixture-";
   const now = new Date(),
     leaseOwner = prefix + randomUUID();
   const job = await db.$transaction(async (tx) => {
@@ -25,7 +56,9 @@ export async function consume(
             repository: {
               is: {
                 fullName: review.repository.fullName,
-                sonarProjectKey: review.project,
+                ...(review.ci
+                  ? { defaultBranch: review.ci.branch }
+                  : { sonarProjectKey: review.project }),
                 OR: [
                   { githubRepositoryId: null },
                   { githubRepositoryId: String(review.repository.id) },
@@ -76,9 +109,11 @@ export async function consume(
             patrolId: row.id,
             startedAt: now,
             status,
-            currentStep: review
-              ? "Inspect health module"
-              : "Fixture investigation",
+            currentStep: review?.ci
+              ? "Inspect GitHub Actions run"
+              : review
+                ? "Inspect health module"
+                : "Fixture investigation",
           },
         });
     await tx.activityEvent.create({
@@ -92,7 +127,9 @@ export async function consume(
           : review
             ? review.demo
               ? "Local demo review started"
-              : "Authorized health review started"
+              : review.ci
+                ? "Authorized CI review started"
+                : "Authorized health review started"
             : "Controlled fixture started",
       },
     });
@@ -126,9 +163,53 @@ export async function consume(
     } catch {
       abort.abort();
     }
-  }, 10000);
+  }, 7500);
   try {
     if (job.run.retryCount > 3) throw Error("Recovery limit");
+    if (review?.ci && job.run.status === "INVESTIGATING") {
+      const check = await readRun(review, combined);
+      review = { ...review, checkedRun: check };
+      if (!check.failed) {
+        const completedAt = new Date();
+        const message =
+          "GitHub Actions passed on the approved commit. No repair needed.";
+        await db.$transaction(async (tx) => {
+          await tx.patrol.update({
+            where: fence(),
+            data: {
+              status: "COMPLETED",
+              completedAt,
+              leaseOwner: null,
+              leaseUntil: null,
+            },
+          });
+          await tx.workflowExecution.update({
+            where: { id },
+            data: { status: "COMPLETED", completedAt, currentStep: message },
+          });
+          await tx.activityEvent.create({
+            data: {
+              patrolId,
+              workflowExecutionId: id,
+              agentName: "BatSignal",
+              eventType: "run.completed",
+              message,
+            },
+          });
+          await tx.morningReport.create({
+            data: {
+              patrolId,
+              userId: job.userId,
+              incidentCount: 0,
+              prCount: 0,
+              summary: message,
+              content: `${message}\n${check.url}`,
+            },
+          });
+        });
+        return true;
+      }
+    }
     await runWorkflow(
       root,
       id,
@@ -149,7 +230,9 @@ export async function consume(
             ? "Review required"
             : repaired
               ? "Verify local candidate"
-              : "Generate health fix"
+              : review.ci
+                ? "Generate CI repair"
+                : "Generate health fix"
           : done
             ? "Fixture completed"
             : repaired
@@ -184,6 +267,30 @@ export async function consume(
               externalWorkflowId: omegaId,
             },
           });
+          if (review?.ci && !done && !repaired) {
+            const detected = await tx.incident.create({
+              data: {
+                repositoryId,
+                patrolId,
+                title: "GitHub Actions failed",
+                description:
+                  "The approved push run failed. BatOps reproduced a failing check and is preparing a local candidate.",
+                fingerprint: `ci-${review.ci.base}`,
+                severity: "HIGH",
+                status: "GENERATING_FIX",
+                affectedFiles: [],
+              },
+            });
+            await tx.workflowExecution.update({
+              where: { id },
+              data: { incidentId: detected.id },
+            });
+          }
+          if (review?.ci && !done && repaired && existing.incidentId)
+            await tx.incident.update({
+              where: { id: existing.incidentId },
+              data: { status: "TESTING" },
+            });
           const agentName = done
             ? "BatCore"
             : repaired
@@ -218,19 +325,42 @@ export async function consume(
           });
           if (done && review) {
             if (!result) throw Error("Missing verification");
-            const incident = await tx.incident.create({
-              data: {
-                repositoryId,
-                patrolId,
-                title: "Health status regression",
-                description:
-                  "The approved status function failed a range check.",
-                fingerprint: "health-range",
-                severity: "MEDIUM",
-                status: "NEEDS_REVIEW",
-                affectedFiles: ["src/health.ts"],
-              },
-            });
+            const ci = result.ci;
+            const summary = ci
+              ? `GitHub Actions failed on ${ci.base}. Local build ${ci.build ? "passed" : "failed"}, tests ${ci.passed}/${ci.total} passed (previously ${ci.previous}), lint ${ci.lint ? "passed" : "failed"}. No changes published.`
+              : "";
+            if (review.ci && (!ci || !existing.incidentId))
+              throw Error("Missing CI evidence");
+            const incident =
+              ci && existing.incidentId
+                ? await tx.incident.update({
+                    where: { id: existing.incidentId },
+                    data: {
+                      status: "NEEDS_REVIEW",
+                      description: summary,
+                      affectedFiles: ci.files,
+                      repairPlan: {
+                        run: ci.url,
+                        base: ci.base,
+                        patch: ci.patch,
+                      },
+                    },
+                  })
+                : await tx.incident.create({
+                    data: {
+                      repositoryId,
+                      patrolId,
+                      title: review.demo
+                        ? "[Demo] Health status regression"
+                        : "Health status regression",
+                      description:
+                        "The approved status function failed a range check.",
+                      fingerprint: "health-range",
+                      severity: "MEDIUM",
+                      status: "NEEDS_REVIEW",
+                      affectedFiles: ["src/health.ts"],
+                    },
+                  });
             await tx.workflowExecution.update({
               where: { id },
               data: { incidentId: incident.id },
@@ -242,8 +372,8 @@ export async function consume(
                 attemptNumber: 1,
                 branchName: result.branch,
                 commitSha: result.revision,
-                patchSummary: "Local health range candidate",
-                changedFiles: ["src/health.ts"],
+                patchSummary: ci ? summary : "Local health range candidate",
+                changedFiles: ci?.files ?? ["src/health.ts"],
                 testStatus: result.test ? "PASSED" : "FAILED",
                 qualityGateStatus: result.gate,
                 status: "NEEDS_REVIEW",
@@ -268,7 +398,9 @@ export async function consume(
                 summary: review.demo
                   ? "Demo candidate requires review"
                   : "Local candidate requires review",
-                content: `# ${review.demo ? "Controlled demo" : "Health review"}
+                content: ci
+                  ? `# CI review\n${ci.url}\n${summary}\nLocal candidate ${result.revision}\nChanged files: ${ci.files.join(", ")}\nSonar gate ${result.gate}. No PR performed.`
+                  : `# ${review.demo ? "Controlled demo" : "Health review"}
 Candidate ${result.revision}
 
 HTTP status checks ${result.test ? "passed" : "failed"}. Sonar gate ${result.gate}. Review decision ${result.decision}. No push or PR performed.`,
@@ -303,12 +435,52 @@ HTTP status checks ${result.test ? "passed" : "failed"}. Sonar gate ${result.gat
           leaseUntil: null,
         },
       });
+      const run = await tx.workflowExecution.findUniqueOrThrow({
+        where: { id },
+      });
+      const failure = stoppedReview(
+        run.status,
+        !!review?.demo,
+        combined.aborted,
+        !!review?.ci,
+      );
+      const incident =
+        review?.ci && run.incidentId
+          ? await tx.incident.update({
+              where: { id: run.incidentId },
+              data: { ...failure, status: "NEEDS_REVIEW" },
+            })
+          : review
+            ? await tx.incident.create({
+                data: {
+                  repositoryId,
+                  patrolId,
+                  ...failure,
+                  fingerprint: "review-stopped",
+                  severity: "HIGH",
+                  status: "NEEDS_REVIEW",
+                  affectedFiles: [],
+                },
+              })
+            : null;
+      if (incident)
+        await tx.morningReport.create({
+          data: {
+            patrolId,
+            userId: job.userId,
+            incidentCount: 1,
+            prCount: 0,
+            summary: failure.title,
+            content: `${failure.title}\n\n${failure.description}`,
+          },
+        });
       await tx.workflowExecution.update({
         where: { id },
         data: {
+          incidentId: incident?.id,
           status: "NEEDS_REVIEW",
           completedAt: new Date(),
-          currentStep: "Workflow stopped",
+          currentStep: review ? failure.title : "Fixture stopped",
         },
       });
       await tx.activityEvent.create({
@@ -318,7 +490,9 @@ HTTP status checks ${result.test ? "passed" : "failed"}. Sonar gate ${result.gat
           workflowExecutionId: id,
           eventType: "run.failed",
           severity: "HIGH",
-          message: "Workflow stopped. Inspect checkpoint and lease history.",
+          message: review
+            ? `${failure.title}. ${failure.description}`
+            : "Fixture stopped. Inspect checkpoint and lease history.",
         },
       });
     });

@@ -8,6 +8,7 @@ import type { database } from "../../../packages/database/src/index.js";
 import type { createAuth } from "./auth.js";
 import type { Env } from "./env.js";
 import { operations } from "./operations.js";
+import { idleWorker } from "./worker-status.js";
 
 function failure(code: string, message: string): ApiError {
   return { error: { code, message } };
@@ -104,8 +105,18 @@ export function createApp(
           orderBy: { createdAt: "desc" },
         }),
       ]);
+    const idle = activePatrol ? null : await idleWorker(id);
+    const worker =
+      idle &&
+      (await db.repository.findFirst({
+        where: { userId: id, id: idle.id, fullName: idle.fullName },
+        select: { id: true },
+      }))
+        ? idle
+        : null;
     res.json({
       ...overview,
+      worker,
       counts: { repositories, incidents, pullRequests },
       activePatrol,
       latestReport,

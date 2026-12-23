@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { EmptyState } from "../components/common/EmptyState";
 import { Loader } from "../components/common/Loader";
+import { Records } from "../components/common/Records";
 import { ActivityFeed } from "../components/dashboard/ActivityFeed";
 import { apiBase } from "../constants/config";
 import type { Item } from "../store/baseApi";
@@ -11,7 +12,7 @@ const descriptions: Record<string, string> = {
     "Your draft is saved. Queue it when you are ready for a worker to pick it up.",
   QUEUED:
     "Waiting for a worker. Only a worker configured for your account and repository can start this request.",
-  INVESTIGATING: "BatSignal is investigating the health check.",
+  INVESTIGATING: "BatSignal is checking the configured repository.",
   GENERATING_FIX: "DarkKnight is preparing a candidate change.",
   TESTING: "The worker is checking the candidate.",
   COMPLETED: "The worker finished. Review the report for the results.",
@@ -129,6 +130,13 @@ export function PatrolDetailsPage({
             </p>
           )}
         </article>
+      )}
+      {!["DRAFT", "QUEUED", "CANCELLED"].includes(status) && (
+        <Records
+          key={id}
+          url={`incidents?patrolId=${encodeURIComponent(id)}`}
+          title="Patrol incidents"
+        />
       )}
       <h3>Patrol activity</h3>
       <ActivityFeed repo="" patrolId={id} />

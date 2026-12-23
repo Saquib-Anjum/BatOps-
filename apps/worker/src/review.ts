@@ -6,18 +6,28 @@ import { assessCandidate } from "./candidate.js";
 import { propose, validateModule } from "./execution.js";
 import { checkCommit, commitCandidate } from "./workspace.js";
 
-export function reviewConfig() {
+export function reviewConfig(ci = false) {
   const fullName = required("BATOPS_REVIEW_FULL_NAME").toLowerCase();
   const id = Number(required("BATOPS_REVIEW_GITHUB_ID"));
   if (!Number.isSafeInteger(id) || id < 1) throw Error("Invalid repository");
   return {
     userId: required("BATOPS_REVIEW_OWNER_ID"),
     repository: { id, fullName },
-    project: required("SONAR_PROJECT_KEY"),
+    project: ci ? "" : required("SONAR_PROJECT_KEY"),
+    ...(ci
+      ? {
+          ci: {
+            base: required("BATOPS_CI_BASE_SHA"),
+            dependencies: required("BATOPS_CI_NODE_MODULES"),
+            branch: required("BATOPS_CI_BRANCH"),
+          },
+        }
+      : {}),
   };
 }
 // Only the disposable integration runner supplies a local repository.
 export type Review = ReturnType<typeof reviewConfig> & {
+  checkedRun?: { url: string; failed: boolean };
   demo?: {
     prepare: (bare: string) => Promise<{ source: string; sha: string }>;
     observe: (
@@ -27,6 +37,17 @@ export type Review = ReturnType<typeof reviewConfig> & {
   };
 };
 export type Result = {
+  ci?: {
+    url: string;
+    base: string;
+    files: string[];
+    build: boolean;
+    lint: boolean;
+    patch: string;
+    total: number;
+    passed: number;
+    previous: number;
+  };
   revision: string;
   branch: string;
   test: boolean;

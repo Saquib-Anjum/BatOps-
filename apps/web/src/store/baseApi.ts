@@ -1,3 +1,4 @@
+import type { PublicCI } from "@batops/shared";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import { apiBase } from "../constants/config";
 import type { SettingsData } from "../features/settings/settings.types";
@@ -10,6 +11,7 @@ export type Overview = {
   user: { name: string; email: string };
   counts?: { repositories: number; incidents: number; pullRequests: number };
   activePatrol?: Item;
+  worker?: { id: string; fullName: string; mode: string } | null;
   latestReport?: Item;
 };
 export const service = createApi({
@@ -17,6 +19,10 @@ export const service = createApi({
   keepUnusedDataFor: 0,
   tagTypes: ["Data"],
   endpoints: (b) => ({
+    publicCI: b.query<PublicCI, string>({
+      query: (id) => `repositories/${encodeURIComponent(id)}/ci`,
+      keepUnusedDataFor: 60,
+    }),
     detail: b.query<Item, string>({
       query: (url) => url,
       providesTags: ["Data"],

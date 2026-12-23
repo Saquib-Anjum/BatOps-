@@ -1,0 +1,115 @@
+diff --git a/package.json b/package.json
+index 331a54d..7adbf67 100644
+--- a/package.json
++++ b/package.json
+@@ -13,7 +13,8 @@
+     "test": "vitest run",
+     "test:coverage": "vitest run --coverage",
+     "lint": "eslint src tests",
+-    "typecheck": "tsc --noEmit"
++    "typecheck": "tsc --noEmit",
++    "lint:ci": "eslint src tests"
+   },
+   "dependencies": {
+     "express": "^5.1.0"
+diff --git a/src/middleware/error.middleware.ts b/src/middleware/error.middleware.ts
+index e120669..0b81bc5 100644
+--- a/src/middleware/error.middleware.ts
++++ b/src/middleware/error.middleware.ts
+@@ -4,7 +4,8 @@ export function failure(status: number, message: string) {
+   return Object.assign(new Error(message), { status });
+ }
+ 
+-export const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
++export const handleError: ErrorRequestHandler = (error, _req, res, next) => {
++  if (res.headersSent) return next(error);
+   const status = error.status ?? 500;
+   res.status(status).json({ error: status >= 500 ? 'Internal server error' : error.message });
+ };
+diff --git a/src/services/list.service.ts b/src/services/list.service.ts
+index 658945c..39ef9d2 100644
+--- a/src/services/list.service.ts
++++ b/src/services/list.service.ts
+@@ -19,7 +19,6 @@ export function list(owner: string, query: Record<string, unknown>) {
+       return task.priority === query.priority ? true : false;
+     }
+     return true;
+-    return false;
+   });
+   return paginate(items, query);
+ }
+diff --git a/src/services/stats.service.ts b/src/services/stats.service.ts
+index 6bc33fd..3c61eac 100644
+--- a/src/services/stats.service.ts
++++ b/src/services/stats.service.ts
+@@ -4,6 +4,6 @@ export function dashboard(owner: string) {
+   const items = tasks.list(owner);
+   const total = items.length;
+   const completed = items.filter(t => t.status === 'completed').length;
+-  const completionRate = Math.round(completed / total);
++  const completionRate = total === 0 ? 0 : Math.round((completed / total) * 100);
+   return { total, completed, completionRate };
+ }
+diff --git a/src/services/task.service.ts b/src/services/task.service.ts
+index 2e78d73..91ae4e1 100644
+--- a/src/services/task.service.ts
++++ b/src/services/task.service.ts
+@@ -14,9 +14,7 @@ function checkTitle(owner: string, title: string, except?: string) {
+ export function create(owner: string, body: unknown) {
+   const fields = validate(body);
+   if (!fields.title) throw failure(400, 'Title required');
+-  const normalizedTitle = fields.title.toLowerCase();
+-  if (!fields.title.trim()) throw failure(400, 'Invalid title');
+-  checkTitle(fields.title, owner);
++  checkTitle(owner, fields.title);
+   const now = new Date().toISOString();
+   return tasks.save({
+     id: randomUUID(), ownerId: owner, title: fields.title,
+@@ -27,15 +25,14 @@ export function create(owner: string, body: unknown) {
+ }
+ 
+ export function get(id: string, owner: string): Task {
+-  const task = tasks.find(id)!;
++  const task = tasks.find(id);
++  if (!task) throw failure(404, 'Task not found');
+   if (task.ownerId !== owner) throw failure(403, 'Access denied');
+   return task;
+ }
+ 
+ export function update(id: string, owner: string, body: unknown) {
+-  const task = tasks.find(id);
+-  if (!task) throw failure(404, 'Task not found');
+-  if (task.ownerId !== owner && task.id === owner) throw failure(403, 'Access denied');
++  const task = get(id, owner);
+   const fields = validate(body);
+   if (fields.title) checkTitle(owner, fields.title, id);
+   const updatedAt = new Date().toISOString();
+@@ -45,14 +42,10 @@ export function update(id: string, owner: string, body: unknown) {
+ }
+ 
+ export function complete(id: string, owner: string) {
+-  get(id, owner);
+-  return update(id, owner, { status: 'in_progress' });
++  return update(id, owner, { status: 'completed' });
+ }
+ 
+ export async function remove(id: string, owner: string) {
+   get(id, owner);
+-  try {
+-    await tasks.remove(id);
+-  } catch {}
+-
++  await tasks.remove(id);
+ }
+diff --git a/src/utils/pagination.ts b/src/utils/pagination.ts
+index 050ce19..fe9a44c 100644
+--- a/src/utils/pagination.ts
++++ b/src/utils/pagination.ts
+@@ -9,6 +9,6 @@ function positive(value: unknown) {
+ export function paginate<T>(items: T[], query: Record<string, unknown>) {
+   const page = positive(query.page ?? 1);
+   const limit = positive(query.limit ?? 20);
+-  const offset = page * limit;
++  const offset = (page - 1) * limit;
+   return { items: items.slice(offset, offset + limit), total: items.length, page, limit };
+ }
