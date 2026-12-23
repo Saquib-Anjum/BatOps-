@@ -20,12 +20,13 @@ if [[ ! -d $release ]]; then
   chown batops-unpack:batops-unpack "$staging"
   runuser -u batops-unpack -- tar --no-same-owner -xzf - -C "$staging" < "$archive"
   chown -hR root:root "$staging"
-  test -s "$staging/public/index.html"
-  test -s "$staging/apps/api/src/server.js"
-  test -s "$staging/packages/database/src/index.js"
-  test -s "$staging/packages/database/src/generated/client.js"
+  [[ -s "$staging/public/index.html" ]]
+  [[ -s "$staging/apps/api/src/server.js" ]]
+  [[ -s "$staging/packages/database/src/index.js" ]]
+  [[ -s "$staging/packages/database/src/generated/client.js" ]]
   chmod 755 "$staging"
-  test -z "$(find "$staging/public" -type l -print -quit)"
+  link=$(find "$staging/public" -type l -print -quit)
+  [[ -z "$link" ]]
   mv -T "$staging" "$release"
 fi
 activate() {
