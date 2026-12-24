@@ -71,16 +71,21 @@ export function execute(
 // comments, imports and embedded instructions before any model invocation.
 export function validateModule(source: string) {
   if (source.length > 512) throw Error("Unsupported health module");
-  const header =
-    /^export\s+function\s+isHealthy\s*\(\s*status\s*:\s*number\s*\)\s*:\s*boolean\s*\{\s*return\s+/.exec(
-      source.trimStart(),
-    );
   const moduleText = source.trim();
+  // A line terminator after return would end the statement before the expression.
+  const header =
+    /^export\s+function\s+isHealthy\s*\(\s*status\s*:\s*number\s*\)\s*:\s*boolean\s*\{\s*return[^\S\r\n\u2028\u2029]+/.exec(
+      moduleText,
+    );
   if (!header || !moduleText.endsWith("}"))
     throw Error("Unsupported health module");
   const body = moduleText.slice(header[0].length, -1).trimEnd();
   const expression = body.endsWith(";") ? body.slice(0, -1) : body;
-  if (!/^(?:status|[\d\s<>=!&|()]){1,200}$/.test(expression))
+  if (
+    !/^(?:status|[\d<>=!&|()])(?:status|[\d\s<>=!&|()]){0,199}$/.test(
+      expression,
+    )
+  )
     throw Error("Unsupported health module");
   return source;
 }

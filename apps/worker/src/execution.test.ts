@@ -15,6 +15,16 @@ it("keeps raw and fenced model answers without scanning whitespace for fences", 
   expect(unwrapAnswer(raw, "json")).toBe(raw);
 });
 
+it("rejects automatic semicolon insertion after return but permits wrapped comparisons", () => {
+  for (const line of ["\n", "\r", "\r\n", "\u2028", "\u2029"]) {
+    expect(() => validateModule(`${header}${line}status === 200; }`)).toThrow(
+      "Unsupported health module",
+    );
+  }
+  const wrapped = `${header}\t(status >= 200 &&\n status < 300); }`;
+  expect(validateModule(wrapped)).toBe(wrapped);
+});
+
 it("bounds the expression independently of the signature and closing brace", () => {
   for (const end of ["; }", "\n}"]) {
     const source = `${header}status >= 200 && status < 300${end}`;
