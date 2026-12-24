@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { checkProject, projectFiles } from "./ci-checks.js";
-import { askTirion } from "./execution.js";
+import { askTirion, unwrapAnswer } from "./execution.js";
 import type { Result, Review } from "./review.js";
 import { fetchBase, git } from "./workspace.js";
 
@@ -71,9 +71,7 @@ export async function readRun(
 // Only permit replacements in existing application sources. Tests, workflows,
 // dependency versions, npm scripts and the verifier are outside model control.
 export function editsFor(files: Map<string, string>, answer: string) {
-  const edits: unknown = JSON.parse(
-    answer.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""),
-  );
+  const edits: unknown = JSON.parse(unwrapAnswer(answer, "json"));
   if (!Array.isArray(edits) || !edits.length || edits.length > 40)
     throw Error("Invalid repair");
   const changed = new Map<string, string>();

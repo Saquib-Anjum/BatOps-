@@ -70,15 +70,33 @@ export function execute(
 // Limit this initial repair to one pure expression. Reject extra declarations,
 // comments, imports and embedded instructions before any model invocation.
 export function validateModule(source: string) {
+  if (source.length > 512) throw Error("Unsupported health module");
+  const moduleText = source.trim();
+  // A line terminator after return would end the statement before the expression.
+  const header =
+    /^export\s+function\s+isHealthy\s*\(\s*status\s*:\s*number\s*\)\s*:\s*boolean\s*\{\s*return[^\S\r\n\u2028\u2029]+/.exec(
+      moduleText,
+    );
+  if (!header || !moduleText.endsWith("}"))
+    throw Error("Unsupported health module");
+  const body = moduleText.slice(header[0].length, -1).trimEnd();
+  const expression = body.endsWith(";") ? body.slice(0, -1) : body;
   if (
-    source.length > 512 ||
-    !/^\s*export\s+function\s+isHealthy\s*\(\s*status\s*:\s*number\s*\)\s*:\s*boolean\s*\{\s*return\s+(?:status|[\d\s<>=!&|()]){1,200};?\s*\}\s*$/.test(
-      source,
+    !/^(?:status|[\d<>=!&|()])(?:status|[\d\s<>=!&|()]){0,199}$/.test(
+      expression,
     )
   )
     throw Error("Unsupported health module");
   return source;
 }
+
+export function unwrapAnswer(answer: string, language: "json" | "typescript") {
+  const opening =
+    language === "json" ? /^```(?:json)?/ : /^```(?:typescript|ts)?/;
+  const content = answer.trim().replace(opening, "");
+  return (content.endsWith("```") ? content.slice(0, -3) : content).trim();
+}
+
 export async function propose(
   dir: string,
   source: string,
@@ -86,9 +104,7 @@ export async function propose(
 ) {
   const prompt = `Return only raw TypeScript source without markdown. Keep the exported signature. Fix isHealthy to accept exactly HTTP 200 through 299 inclusive. Use only comparisons with status and integer constants joined by &&. No comments or imports. Current source:\n${validateModule(source)}`;
   const answer = await askTirion(dir, prompt, signal);
-  return validateModule(
-    `${answer.trim().replace(/^```(?:typescript|ts)?\s*|\s*```$/g, "")}\n`,
-  );
+  return validateModule(`${unwrapAnswer(answer, "typescript")}\n`);
 }
 
 export async function verify(dir: string, source: string, signal: AbortSignal) {
