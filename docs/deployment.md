@@ -87,7 +87,17 @@ BETTER_AUTH_URL=https://3.107.33.25
 FRONTEND_URL=https://batops.amplify.app
 ```
 
-Register https://3.107.33.25/api/auth/callback/github as the GitHub OAuth callback. The browser returns to https://batops.amplify.app/dashboard after the API finishes OAuth. Keep the GitHub credentials on EC2. Keep Nginx forwarding /api/ unchanged with HTTPS forwarding headers and buffering off for SSE.
+Register https://3.107.33.25/api/auth/callback/github as the GitHub OAuth callback. The browser returns to https://3.107.33.25/dashboard after the API finishes OAuth. Keep the GitHub credentials on EC2. Use the production Nginx template below. No schema change or secret rotation is required.
+
+### First-party account rollout
+
+Production builds move /login, /signup and /dashboard to the configured HTTPS API origin before mounting auth. Remove the obsolete VITE_ACCOUNT_ON_API_HOST variable. Public pages remain on Amplify. Development keeps the two localhost ports.
+
+1. Coordinate the release before merging. Pause Amplify auto-build during cutover. Back up the active site and previous application release. Stage the reviewed web dist from the same VITE_API_URL build at /srv/batops/current/public via the release package. On an API-only installation, provision the static root first or point the template at a separate readable, versioned copy of apps/web/dist for bootstrap. The release health check already requires /dashboard to serve the packaged index.
+2. Render deploy/nginx-https.conf with PUBLIC_IP replaced by 3.107.33.25. Replace the active TLS block, preserving the working certificate paths and HTTP ACME renewal configuration. Keep log_format at http scope. Ensure only one default TLS listener. Keep /api/ upstream on loopback with the original path, Host and X-Forwarded-Host set to the validated host, X-Forwarded-Proto https and client forwarding headers overwritten. Run sudo nginx -t before sudo systemctl reload nginx.
+3. Before releasing Amplify, verify /login, /signup and /dashboard on EC2 return 200 text/html with working assets. Release the API with the settings above, verify readiness and complete a direct account login on EC2. Then release Amplify and resume auto-build. Refresh old tabs. If rollout fails, restore the previous compatible web and API builds together before reverting the site configuration.
+
+An Amplify /api rewrite would require verified forwarding of POST bodies, Origin, cookies, Set-Cookie, query parameters and redirects, uncached private responses and streaming support. The current SPA fallback provides none of those guarantees. This rollout uses the existing Nginx proxy and keeps the registered callback stable. Do not set a shared cookie Domain across the IP and Amplify.
 
 After review and merge, the existing GitHub workflow packages the API and web assets. Check BATOPS_DEPLOY_ENABLED before merging because true enables the production job on main. For the configured GitHub OIDC/SSM deployment, if a manual release is needed instead of an automatic main run, run the following from an authenticated checkout. Verify main contains the reviewed revision. The workflow requires BATOPS_DEPLOY_ENABLED=true and the existing environment approvals. Do not run a duplicate release.
 
@@ -123,9 +133,7 @@ curl -i -X OPTIONS "$api/auth/sign-in/email" -H "Origin: $origin" -H 'Access-Con
 curl -i "$api/dashboard/overview" -H "Origin: $origin"
 ```
 
-Amplify serves login, signup and dashboard pages by default. Set VITE_API_URL to the HTTPS API origin and leave VITE_ACCOUNT_ON_API_HOST unset or false for an API-only backend. Rebuild the frontend after changing either setting. Cross-site cookie restrictions may affect sessions on separate domains.
-
-For first-party sessions, optionally set VITE_ACCOUNT_ON_API_HOST=true in the Amplify build environment only after Nginx serves the packaged frontend alongside /api. Verify /login and /dashboard return the frontend HTML on that host and its web build uses its own API origin.
+In browser network tools verify exactly one POST /api/auth/sign-in/social, then a same-tab GitHub navigation and a GET /api/auth/callback/github. Check the host-only state cookie on the POST and callback, then the session cookie on the successful 302 and /api/dashboard/overview. Both cookies should have Path=/, Secure, HttpOnly and SameSite=Lax. Check /api/auth/get-session returns a user on the account origin. Cancellation should return to /login with a retry message. Never export raw cookies, callback queries or authorization headers. Test with Android Chrome, desktop Chrome and Safari including rapid taps, browser Back and a slow network.
 
 With third-party cookies blocked, open /login on Amplify and check the address changes to the configured API host before entering credentials. Test email and GitHub login, reload /dashboard and check overview returns JSON 200. Reopen /login from Amplify and verify the dashboard opens without another prompt. Inspect the activity stream for text/event-stream, then sign out and verify dashboard access requires authentication.
 

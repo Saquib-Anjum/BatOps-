@@ -7,6 +7,6 @@ export const api: string = import.meta.env.DEV
 export const apiBase = `${api}/api/`;
 
 export const separateAccountHost =
-  import.meta.env.VITE_ACCOUNT_ON_API_HOST === "true" &&
+  import.meta.env.PROD &&
   typeof window !== "undefined" &&
   window.location.origin !== api;

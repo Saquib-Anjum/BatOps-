@@ -24,12 +24,26 @@ export function createAuth(
             },
           }
         : {},
+    // Better Auth attaches the raw OAuth state to parse errors.
+    logger: {
+      log(level, message) {
+        if (message === "Failed to parse state") {
+          console.error("Better Auth rejected OAuth state");
+          return;
+        }
+        const write = level === "error" ? console.error : console.log;
+        write("[Better Auth]", level, message);
+      },
+    },
+    onAPIError: {
+      errorURL: new URL(
+        "/login",
+        env.NODE_ENV === "production" ? env.BETTER_AUTH_URL : env.FRONTEND_URL,
+      ).href,
+    },
     advanced: {
-      defaultCookieAttributes:
-        env.NODE_ENV === "production" &&
-        env.FRONTEND_URL !== env.BETTER_AUTH_URL
-          ? { sameSite: "none", secure: true, httpOnly: true }
-          : {},
+      // GitHub returns via a top-level GET. Keep state and sessions host-only.
+      defaultCookieAttributes: { sameSite: "lax", httpOnly: true },
       useSecureCookies:
         env.NODE_ENV === "production" ||
         env.BETTER_AUTH_URL.startsWith("https:"),
