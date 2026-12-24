@@ -8,6 +8,7 @@ cp --parents package.json pnpm-lock.yaml pnpm-workspace.yaml apps/*/package.json
 # Restore the workspace layout so database imports resolve its own Prisma packages.
 cp -r apps/api/dist/apps/api/src "$stage/apps/api/"
 cp -r apps/api/dist/packages/database/src "$stage/packages/database/"
+cp -r apps/api/dist/packages/shared/src "$stage/packages/shared/"
 cp -r apps/web/dist "$stage/public"
 (
   cd "$stage"
@@ -29,5 +30,5 @@ cp -r apps/web/dist "$stage/public"
 tar -C "$stage" -czf "$archive" .
 # A cancelled tar can leave a valid gzip stream containing only part of the tree.
 tar -tzf "$archive" ./apps/api/src/server.js ./packages/database/src/index.js \
-  ./packages/database/src/generated/client.js ./public/index.html >/dev/null
+  ./packages/database/src/generated/client.js ./packages/shared/src/nextDaily.js ./public/index.html >/dev/null
 mv -f -- "$archive" batops.tar.gz

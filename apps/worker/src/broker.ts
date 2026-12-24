@@ -330,15 +330,14 @@ export function createSonarBroker(config: SonarConfig, fetcher: Fetch = fetch) {
     throw new Error("Sonar pagination limit exceeded");
   }
   async function latest(ref: string, revision: string) {
-    for await (const row of pages(
+    const first = await pages(
       "project_analyses/search",
       { project, branch: branch(ref) },
       "analyses",
-    )) {
-      check(row.revision === sha(revision));
-      return str(row.key);
-    }
-    throw Error("Missing Sonar analysis");
+    ).next();
+    if (first.done) throw Error("Missing Sonar analysis");
+    check(first.value.revision === sha(revision));
+    return str(first.value.key);
   }
   return {
     async snapshot(ref: string, revision: string) {

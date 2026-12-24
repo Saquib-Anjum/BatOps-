@@ -34,6 +34,24 @@ it("binds the Sonar gate to the analysis for the exact candidate", async () => {
   });
   expect(urls[2]).toContain("analysisId=exact");
 });
+it("rejects missing analyses and never substitutes an older matching revision", async () => {
+  const empty = createSonarBroker(config, async () =>
+    json({ paging: { ...paging, total: 0 }, analyses: [] }),
+  );
+  await expect(empty.snapshot("main", sha)).rejects.toThrow(
+    "Missing Sonar analysis",
+  );
+  const stale = createSonarBroker(config, async () =>
+    json({
+      paging: { ...paging, total: 2 },
+      analyses: [
+        { key: "latest", revision: "b".repeat(40) },
+        { key: "older", revision: sha },
+      ],
+    }),
+  );
+  await expect(stale.snapshot("main", sha)).rejects.toThrow();
+});
 it("paginates unresolved issues and rejects provider failures", async () => {
   const broker = createSonarBroker(config, async (url) => {
     const p = Number(new URL(String(url)).searchParams.get("p"));
