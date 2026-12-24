@@ -12,10 +12,12 @@ cp -r apps/web/dist "$stage/public"
 (
   cd "$stage"
   pnpm --filter '@batops/api...' install --prod --ignore-scripts --frozen-lockfile
-  test -s public/index.html
-  test -z "$(find public -type l -print -quit)"
+  [[ -s public/index.html ]]
+  link=$(find public -type l -print -quit)
+  [[ -z "$link" ]]
   chmod -R a+rX public
-  test -z "$(find . -name .env -print -quit)"
+  env_file=$(find . -name .env -print -quit)
+  [[ -z "$env_file" ]]
   # Disposable liveness check: no Neon access or credentials.
   PORT=15050 NODE_ENV=production FRONTEND_URL=https://192.0.2.1 \
     BETTER_AUTH_URL=https://192.0.2.1 BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \

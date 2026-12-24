@@ -19,6 +19,19 @@ it("applies unique application edits without allowing the model to edit tests or
     expect(() => edit(path)).toThrow();
   expect(() => edit("src/task.ts", "not found")).toThrow();
 });
+it("parses fenced edits but rejects trailing text after a long gap", () => {
+  const path = "src/task.ts";
+  const files = new Map([
+    [path, "return 0;"],
+    ["package.json", "{}"],
+  ]);
+  const json = JSON.stringify([{ path, before: "0", after: "1" }]);
+  const padded = json + " ".repeat(100_000);
+  const fenced = ["```json", padded, "```"].join("\n");
+  expect(editsFor(files, fenced).get(path)).toBe("return 1;");
+  expect(() => editsFor(files, `${padded}extra`)).toThrow(SyntaxError);
+});
+
 it("rejects a different branch head before starting a repair", async () => {
   const ci = {
     dependencies: "/approved/node_modules",

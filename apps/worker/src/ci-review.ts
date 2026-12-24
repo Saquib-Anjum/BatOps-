@@ -85,9 +85,7 @@ function lintEntry(manifest: string | undefined) {
     return manifest.match(/"lint"\s*:\s*"eslint src tests"/)?.[0];
 }
 export function editsFor(files: Map<string, string>, answer: string) {
-  const edits: unknown = JSON.parse(
-    answer.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""),
-  );
+  const edits: unknown = JSON.parse(unwrapAnswer(answer, "json"));
   if (!Array.isArray(edits) || !edits.length || edits.length > 40)
     throw Error("Invalid repair");
   const changed = new Map<string, string>();
