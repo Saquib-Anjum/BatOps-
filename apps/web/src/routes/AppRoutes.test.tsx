@@ -12,11 +12,13 @@ const session = vi.hoisted(() =>
     } => ({ data: false }),
   ),
 );
+const overview = vi.hoisted(() => vi.fn());
 vi.mock("../store/hooks", () => ({
   useSignedInQuery: session,
-  useOverviewQuery: () => ({
-    data: { user: { name: "Fixture", email: "fixture@example.org" } },
-  }),
+  useOverviewQuery: () =>
+    overview() ?? {
+      data: { user: { name: "Fixture", email: "fixture@example.org" } },
+    },
   useListQuery: () => ({ currentData: { items: [] } }),
   useDetailQuery: () => ({ currentData: { id: "fixture", status: "DRAFT" } }),
   useSettingsQuery: () => ({}),
@@ -83,4 +85,14 @@ it("keeps account paths on the configured host without redirect loops", () => {
   expect(accountTarget(current, backend, true)).toBe(backend + path);
   expect(accountTarget(backend + path, backend, true)).toBeNull();
   expect(accountTarget(current, backend, false)).toBeNull();
+});
+
+it("waits for the dashboard session refresh before handling a cached 401", () => {
+  overview.mockReturnValueOnce({ isFetching: true, error: { status: 401 } });
+  const html = renderToStaticMarkup(
+    <MemoryRouter initialEntries={["/dashboard"]}>
+      <AppRoutes />
+    </MemoryRouter>,
+  );
+  expect(html).toContain("Checking session");
 });
