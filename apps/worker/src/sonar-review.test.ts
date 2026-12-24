@@ -33,7 +33,8 @@ vi.mock("./workspace.js", () => ({
     return revision;
   },
 }));
-vi.mock("./execution.js", () => ({
+vi.mock(import("./execution.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
   askTirion: vi.fn(async () => JSON.stringify([{ path, before, after: "" }])),
 }));
 it("replays a Sonar Omega run with fixture providers without repeating Tirion or claiming resolution", async () => {

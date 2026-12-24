@@ -2,7 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { checkProject, projectFiles } from "./ci-checks.js";
 import { atomicText, digest, receipt } from "./durable.js";
-import { askTirion } from "./execution.js";
+import { askTirion, unwrapAnswer } from "./execution.js";
 import type { Result, Review } from "./review.js";
 import {
   applicationFile,
