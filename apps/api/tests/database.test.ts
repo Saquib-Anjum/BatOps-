@@ -10,30 +10,20 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import request from "supertest";
 import { expect, it } from "vitest";
+import {
+  observeDraft,
+  publishApprovedDraft,
+} from "../../worker/src/approved-draft.js";
 import { consume } from "../../worker/src/queue.js";
+import { discover } from "../../worker/src/scheduler.js";
 import { createApp } from "../src/app.js";
 import { createAuth } from "../src/auth.js";
 import { parseEnv } from "../src/env.js";
+import { migrateFixture } from "./migrate.js";
 
 it("persists login, enforces ownership and recovers an interrupted fixture in PGlite", async () => {
   const pg = await PGlite.create();
-  const migration = await readFile(
-    new URL(
-      "../../../packages/database/prisma/migrations/202612170001_auth/migration.sql",
-      import.meta.url,
-    ),
-    "utf8",
-  );
-  await pg.exec(migration);
-  await pg.exec(
-    await readFile(
-      new URL(
-        "../../../packages/database/prisma/migrations/202612170002_operations/migration.sql",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  );
+  await migrateFixture(pg);
   const port = 55000 + Math.floor(Math.random() * 5000);
   const server = new PGLiteSocketServer({ db: pg, host: "127.0.0.1", port });
   await server.start();
@@ -82,7 +72,7 @@ it("persists login, enforces ownership and recovers an interrupted fixture in PG
     expect(result.body.user.email).toEqual(login.email);
     const app = instance();
     const other = request.agent(app);
-    await other
+    const secondSignup = await other
       .post("/api/auth/sign-up/email")
       .set("Origin", env.FRONTEND_URL)
       .send({ ...login, email: "other@example.org", name: "Other" })
@@ -137,6 +127,18 @@ it("persists login, enforces ownership and recovers an interrupted fixture in PG
         await new Promise<void>((resolve) => server.once("listening", resolve));
       const address = server.address();
       if (!address || typeof address === "string") throw Error("No port");
+      const otherStream = await fetch(
+        `http://127.0.0.1:${address.port}/api/activity/stream?patrolId=${run.id}`,
+        {
+          headers: {
+            cookie: secondSignup.get("Set-Cookie")?.[0]?.split(";")[0] ?? "",
+            "Last-Event-ID": String(events[1].sequence),
+          },
+          signal: AbortSignal.timeout(5000),
+        },
+      );
+      const first = await otherStream.body?.getReader().read();
+      expect(new TextDecoder().decode(first?.value).trim()).toBe(": heartbeat");
       const stream = await fetch(
         `http://127.0.0.1:${address.port}/api/activity/stream`,
         {
@@ -175,6 +177,15 @@ it("persists login, enforces ownership and recovers an interrupted fixture in PG
       .send(login)
       .expect(200);
     await browser.get("/api/dashboard/overview").expect(200);
+
+    // A new login must not restore access for the revoked session.
+    for (const path of [
+      "/api/dashboard/overview",
+      download,
+      "/api/activity/stream",
+    ]) {
+      await request(app).get(path).set("Cookie", cookie).expect(401);
+    }
 
     const root = await mkdtemp(join(tmpdir(), "batops-worker-"));
     try {
@@ -264,6 +275,10 @@ it("persists login, enforces ownership and recovers an interrupted fixture in PG
       ).toHaveLength(2);
       expect(await db.morningReport.count({ where: { patrolId: id } })).toBe(1);
       await other.get(`/api/executions/${id}`).expect(404);
+      expect(
+        (await browser.get(`/api/executions/${id}`).expect(200)).body
+          .checkpoints,
+      ).toHaveLength(3);
       const failed = (await browser.post("/api/patrols").send(data).expect(201))
         .body;
       await browser.post(`/api/patrols/${failed.id}/start`).expect(200);
@@ -294,7 +309,7 @@ it("persists login, enforces ownership and recovers an interrupted fixture in PG
         prs: [],
         executions: [{ status: "NEEDS_REVIEW" }],
       });
-      await db.repairAttempt.create({
+      const attempt = await db.repairAttempt.create({
         data: {
           incidentId: record.id,
           workflowExecutionId: failed.id,
@@ -309,6 +324,328 @@ it("persists login, enforces ownership and recovers an interrupted fixture in PG
       expect(
         (await browser.get(detail).expect(200)).body.attempts,
       ).toMatchObject([{ testStatus: "FAILED", changedFiles: ["example.ts"] }]);
+
+      const policyPath = `/api/repositories/${repo.id}/policy`;
+      const policy = {
+        policyVersion: 0,
+        allowedCategories: ["CI"],
+        allowDrafts: true,
+        attemptLimit: 1,
+        maxCostCents: null,
+      };
+      await other.put(policyPath).send(policy).expect(404);
+      await browser
+        .put(policyPath)
+        .send({ ...policy, userId: owner.userId })
+        .expect(400);
+      await browser
+        .put(policyPath)
+        .send({ ...policy, allowedCategories: ["CI", "CI"] })
+        .expect(400);
+      await browser.put(policyPath).send(policy).expect(200);
+      await browser.put(policyPath).send(policy).expect(409);
+      expect(
+        (await browser.post("/api/patrols").send(data).expect(201)).body
+          .maxRepairAttempts,
+      ).toBe(1);
+      const baseSha = "a".repeat(40),
+        candidateSha = "b".repeat(40);
+      const publication = `/api/attempts/${attempt.id}/publication`;
+      const binding = {
+        baseSha,
+        candidateSha,
+        policyVersion: 1,
+        action: "REQUEST",
+      };
+      await other.post(publication).send(binding).expect(404);
+      await browser.post(publication).send(binding).expect(409);
+      // Synthetic CI evidence for the decision API only. No remote side effects.
+      await db.incident.update({
+        where: { id: record.id },
+        data: {
+          source: "CI",
+          sourceKey: baseSha,
+          repairPlan: {
+            patch: "private diff",
+            run: `https://github.com/${repo.fullName}/actions/runs/17`,
+          },
+        },
+      });
+      await db.repairAttempt.update({
+        where: { id: attempt.id },
+        data: {
+          baseSha,
+          changedFiles: ["src/main.ts"],
+          commitSha: candidateSha,
+          branchName: `batops/run-${failed.id}`,
+          qualityGateStatus: "UNVERIFIED",
+          testStatus: "PASSED",
+          checks: {
+            create: [
+              {
+                phase: "BASELINE",
+                revision: baseSha,
+                passed: 1,
+                total: 2,
+                testsOk: false,
+                buildOk: true,
+                lintOk: true,
+              },
+              {
+                phase: "CANDIDATE",
+                revision: candidateSha,
+                passed: 2,
+                total: 2,
+                testsOk: true,
+                buildOk: true,
+                lintOk: true,
+              },
+            ],
+          },
+        },
+      });
+      await browser.post(publication).send(binding).expect(201);
+      await browser.post(publication).send(binding).expect(409);
+      const approval = { ...binding, action: "APPROVE" };
+      await other.post(publication).send(approval).expect(404);
+      await browser
+        .post(publication)
+        .send({ ...approval, candidateSha: "c".repeat(40) })
+        .expect(409);
+      await db.repairAttempt.update({
+        where: { id: attempt.id },
+        data: { qualityGateStatus: "ERROR" },
+      });
+      await browser.post(publication).send(approval).expect(409);
+      await db.repairAttempt.update({
+        where: { id: attempt.id },
+        data: { qualityGateStatus: "UNVERIFIED" },
+      });
+      const approved = (
+        await browser.post(publication).send(approval).expect(200)
+      ).body;
+      expect(await db.remoteOperation.count()).toBe(0);
+      const target = {
+        intentId: approved.id,
+        userId: owner.userId,
+        repositoryId: repo.id,
+        repository: { id: 42, fullName: repo.fullName },
+      };
+      let posts = 0,
+        remoteTitle = "",
+        visible = false;
+      const remote = {
+        defaultHead: async () => ({ branch: "main", sha: baseSha }),
+        branchHead: async () => candidateSha,
+        existingPullRequest: async () =>
+          visible
+            ? {
+                number: 9,
+                headSha: candidateSha,
+                title: remoteTitle,
+                state: "open" as const,
+                draft: true,
+              }
+            : null,
+        create: async (
+          _id: string,
+          _base: string,
+          title: string,
+          _body: string,
+          authorize: () => Promise<void>,
+        ) => {
+          await authorize();
+          posts++;
+          remoteTitle = title;
+          throw Error("Lost fixture response");
+        },
+      };
+      await expect(
+        publishApprovedDraft(db, { ...target, userId: "other" }, remote),
+      ).rejects.toThrow();
+      await expect(
+        publishApprovedDraft(db, target, {
+          ...remote,
+          branchHead: async () => baseSha,
+        }),
+      ).rejects.toThrow();
+      expect(posts).toBe(0);
+      await expect(publishApprovedDraft(db, target, remote)).rejects.toThrow(
+        "Lost fixture response",
+      );
+      await expect(publishApprovedDraft(db, target, remote)).rejects.toThrow(
+        "Claim lost",
+      );
+      visible = true;
+      await publishApprovedDraft(db, target, remote);
+      await publishApprovedDraft(db, target, remote);
+      await expect(
+        observeDraft(db, target, async () => "PENDING"),
+      ).resolves.toBe("PENDING");
+      expect(posts).toBe(1);
+      expect(
+        await db.pullRequest.count({ where: { repairAttemptId: attempt.id } }),
+      ).toBe(1);
+      await browser.post(publication).send(approval).expect(409);
+      await browser
+        .put(policyPath)
+        .send({ ...policy, allowDrafts: false, policyVersion: 1 })
+        .expect(200);
+      expect(
+        (
+          await db.publicationIntent.findUniqueOrThrow({
+            where: { attemptId: attempt.id },
+          })
+        ).state,
+      ).toBe("REVOKED");
+      await expect(
+        observeDraft(db, target, async () => "PASSED"),
+      ).rejects.toThrow();
+      await expect(publishApprovedDraft(db, target, remote)).rejects.toThrow();
+      expect(posts).toBe(1);
+      const saved = await db.morningReport.upsert({
+        where: { patrolId: failed.id },
+        create: {
+          userId: owner.userId,
+          patrolId: failed.id,
+          summary: "Fixture",
+          content: "Fixture",
+          incidentCount: 1,
+          prCount: 0,
+        },
+        update: {},
+      });
+      const briefing = `/api/reports/${saved.id}/briefing`;
+      for (const suffix of ["", "?format=json", "?format=markdown"])
+        await other.get(briefing + suffix).expect(404);
+      await browser.get(`${briefing}?format=html`).expect(400);
+      await db.activityEvent.createMany({
+        data: Array.from({ length: 101 }, () => ({
+          patrolId: failed.id,
+          agentName: "Fixture",
+          eventType: "fixture",
+          message: "Test event",
+          metadata: { private: "Hidden metadata" },
+        })),
+      });
+      const evidence = (
+        await browser.get(`${briefing}?format=json`).expect(200)
+      ).body;
+      expect(evidence.events.length).toBeGreaterThan(100);
+      expect(evidence.events).toContainEqual(
+        expect.objectContaining({ eventType: "publication.revoked" }),
+      );
+      expect(
+        evidence.events.filter(
+          (event: { eventType: string }) =>
+            event.eventType === "publication.approved",
+        ),
+      ).toHaveLength(1);
+      expect(evidence.incidents[0].attempts[0].checks).toMatchObject([
+        { phase: "BASELINE", passed: 1 },
+        { phase: "CANDIDATE", passed: 2 },
+      ]);
+      expect(JSON.stringify(evidence)).not.toMatch(
+        /private diff|Hidden metadata|leaseOwner|private failure data/,
+      );
+      const md = await browser.get(`${briefing}?format=markdown`).expect(200);
+      expect(md.text ?? md.body.toString()).toContain("tests 2/2");
+
+      // Advance the scheduler with deterministic provider observations only.
+      const scheduledRepo = (
+        await browser
+          .post(repositories)
+          .send({ owner: "fixture", name: "schedule" })
+          .expect(201)
+      ).body;
+      const schedules = "/api/schedules";
+      const requestBody = {
+        repositoryId: scheduledRepo.id,
+        intervalMinutes: 5,
+        timezone: "Asia/Kolkata",
+        endsAt: new Date(Date.now() + 6 * 3600000).toISOString(),
+        maxChecks: 72,
+        maxRepairs: 2,
+      };
+      await other.post(schedules).send(requestBody).expect(404);
+      await browser
+        .post(schedules)
+        .send({ ...requestBody, minuteOfDay: 12 })
+        .expect(400);
+      await browser
+        .post(schedules)
+        .send({ ...requestBody, timezone: "Bogus/Zone" })
+        .expect(400);
+      const scheduled = (
+        await browser.post(schedules).send(requestBody).expect(201)
+      ).body;
+      await browser.post(schedules).send(requestBody).expect(409);
+      const schedulePath = `${schedules}/${scheduled.id}`;
+      await other.get(schedulePath).expect(404);
+      await other.post(`${schedulePath}/cancel`).expect(404);
+      const ciReview = {
+        userId: owner.userId,
+        project: "",
+        repository: { id: 10, fullName: scheduledRepo.fullName },
+        ci: {
+          base: "d".repeat(40),
+          branch: "main",
+          dependencies: "/fixture/node_modules",
+        },
+      };
+      let instant = new Date(scheduled.nextAt);
+      const simulate = (number: number, failed = true) =>
+        discover(
+          db,
+          scheduledRepo.id,
+          ciReview,
+          new AbortController().signal,
+          async () => {
+            if (!number) throw Error("fixture outage");
+            return {
+              failed,
+              url: `https://github.com/fixture/schedule/actions/runs/${number}`,
+            };
+          },
+          () => instant,
+        );
+      expect(await simulate(1, false)).toBe(true);
+      expect(await simulate(1, false)).toBe(false);
+      for (const number of [2, 2, 3]) {
+        instant = new Date(+instant + 300000);
+        expect(await simulate(number)).toBe(true);
+      }
+      expect(await simulate(4)).toBe(false);
+      const log = (await browser.get(schedulePath).expect(200)).body;
+      expect(
+        log.observations.map((entry: { outcome: string }) => entry.outcome),
+      ).toEqual(["HEALTHY", "QUEUED", "DUPLICATE", "QUEUED"]);
+      expect(log.remainingRepairs).toBe(0);
+      await other.get(`${schedulePath}/export`).expect(404);
+      const exported = await browser.get(`${schedulePath}/export`).expect(200);
+      const lines = String(exported.text ?? exported.body)
+        .trim()
+        .split("\n");
+      expect(lines.map((line) => JSON.parse(line))).toEqual(log.observations);
+      expect(await tick(scheduledRepo.id)).toBe(false);
+      await browser.post(`${schedulePath}/cancel`).expect(200);
+      expect(
+        await db.patrol.count({
+          where: { scheduleId: scheduled.id, status: "CANCELLED" },
+        }),
+      ).toBe(2);
+      const unavailable = (
+        await browser.post(schedules).send(requestBody).expect(201)
+      ).body;
+      instant = new Date(unavailable.nextAt);
+      for (const delay of [60000, 120000, 240000]) {
+        expect(await simulate(0)).toBe(true);
+        instant = new Date(+instant + delay);
+      }
+      expect(await simulate(0)).toBe(false);
+      expect(
+        (await browser.get(`${schedules}/${unavailable.id}`).expect(200)).body,
+      ).toMatchObject({ failures: 3, remainingRepairs: 2 });
       expect(JSON.stringify(record)).not.toContain("private failure data");
     } finally {
       await rm(root, { recursive: true, force: true });

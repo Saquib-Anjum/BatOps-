@@ -11,6 +11,7 @@ import { Header } from "../components/dashboard/Header";
 import { Sidebar } from "../components/dashboard/Sidebar";
 import { pages } from "../constants/navigation";
 import { patrolSchema } from "../features/patrols/patrol.schema";
+import { Chronicle } from "../features/reports/components/Chronicle";
 import { parseRepository } from "../features/repositories/parseRepository";
 import { settingsUrl } from "../features/settings/settings.api";
 import { apiError } from "../lib/api-error";
@@ -234,6 +235,7 @@ export function DashboardLayout({ data }: { data: Overview }) {
               path="pull-requests"
               element={<PullRequestsPage repo={repo} />}
             />
+            <Route path="reports/:id" element={<Chronicle key={detail} />} />
             <Route path="reports" element={<ReportsPage repo={repo} />} />
             <Route path="quality" element={<QualityPage repo={repo} />} />
             <Route

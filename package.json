@@ -8,7 +8,7 @@
     "dev:worker": "pnpm --filter @batops/worker dev",
     "lint": "biome check apps packages",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --maxWorkers=1",
+    "test": "vitest run --maxWorkers=1 --exclude \".store/**\" --exclude \".sonar-repair/**\"",
     "build": "pnpm typecheck && pnpm --filter @batops/api build && pnpm --filter @batops/web build && pnpm --filter @batops/worker build",
     "db:generate": "pnpm --filter @batops/database exec prisma generate",
     "db:migrate": "pnpm --filter @batops/database exec prisma migrate deploy",

@@ -5,7 +5,10 @@ import {
   State,
 } from "../../../packages/database/src/generated/enums.js";
 import type { database } from "../../../packages/database/src/index.js";
+import { briefing, markdown } from "./briefing.js";
 import { publicCI } from "./public-ci.js";
+import { publicationRoutes, revokeDrafts } from "./publication.js";
+import { scheduleRoutes } from "./schedules.js";
 
 type DB = ReturnType<typeof database>;
 const slug = z
@@ -118,6 +121,8 @@ export function operations(db: DB) {
     repositoryId: filters(res).repositoryId,
     id: filters(res).patrolId,
   });
+  publicationRoutes(r, db);
+  scheduleRoutes(r, db);
   r.get("/repositories/:id/ci", async (req, res) => {
     const repository = await db.repository.findFirst({
       where: { id: req.params.id, userId: user(res) },
@@ -169,9 +174,15 @@ export function operations(db: DB) {
       .omit({ owner: true, name: true })
       .partial()
       .parse(req.body);
-    const [item] = await db.repository.updateManyAndReturn({
-      where: { id: z.uuid().parse(req.params.id), userId: user(res) },
-      data,
+    const id = z.uuid().parse(req.params.id),
+      userId = user(res);
+    const item = await db.$transaction(async (tx) => {
+      const [row] = await tx.repository.updateManyAndReturn({
+        where: { id, userId },
+        data: { ...data, policyVersion: { increment: 1 } },
+      });
+      if (row) await revokeDrafts(tx, id, userId);
+      return row;
     });
     return item ? res.json(item) : missing(res);
   });
@@ -194,16 +205,18 @@ export function operations(db: DB) {
     const data = patrol.parse(req.body),
       userId = user(res);
     const item = await db.$transaction(async (tx) => {
-      if (
-        !(await tx.repository.findFirst({
-          where: { id: data.repositoryId, userId },
-        }))
-      )
-        return null;
+      const repository = await tx.repository.findFirst({
+        where: { id: data.repositoryId, userId },
+      });
+      if (!repository) return null;
       const settings = await tx.userSettings.findUnique({ where: { userId } });
       const created = await tx.patrol.create({
         data: {
           ...data,
+          maxRepairAttempts: Math.min(
+            data.maxRepairAttempts,
+            repository.attemptLimit,
+          ),
           userId,
           durationMinutes:
             data.durationMinutes ?? settings?.defaultPatrolDuration ?? 360,
@@ -275,6 +288,10 @@ export function operations(db: DB) {
                 incidentId: req.params.id,
               },
             },
+            include: {
+              checks: { orderBy: { phase: "asc" } },
+              publication: { include: { operations: true } },
+            },
             orderBy: { attemptNumber: "desc" },
           },
           prs: { orderBy: { createdAt: "desc" } },
@@ -301,6 +318,7 @@ export function operations(db: DB) {
   );
   r.get("/executions/:id", async (req, res) => {
     const item = await db.workflowExecution.findFirst({
+      include: { checkpoints: { orderBy: { createdAt: "asc" } } },
       where: { id: req.params.id, patrol: { userId: user(res) } },
     });
     return item ? res.json(item) : missing(res);
@@ -415,6 +433,21 @@ export function operations(db: DB) {
       }),
     }),
   );
+  r.get("/reports/:id/briefing", async (req, res) => {
+    const format = z
+      .enum(["json", "markdown"])
+      .optional()
+      .parse(req.query.format);
+    const data = await briefing(db, z.uuid().parse(req.params.id), user(res));
+    if (!data) return missing(res);
+    if (format === "markdown")
+      return res
+        .attachment("gotham-chronicle.md")
+        .type("text/markdown")
+        .send(markdown(data));
+    if (format === "json") res.attachment("gotham-chronicle.json");
+    return res.json(data);
+  });
   r.get(["/reports/:id", "/reports/:id/export"], async (req, res) => {
     const item = await db.morningReport.findFirst({
       where: { id: z.uuid().parse(req.params.id), userId: user(res) },

@@ -68,3 +68,67 @@ it("runs the review graph with mocked providers, retaining an unverified gate on
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("recovers the saved proposal after a commit interruption and preserves the verification after a projection failure", async () => {
+  vi.clearAllMocks();
+  const root = await mkdtemp(join(tmpdir(), "batops-interrupt-"));
+  const id = randomUUID();
+  const review = {
+    repository: { id: 12, fullName: "example/demo" },
+    project: "demo",
+    userId: "owner",
+  };
+  const origins = new Set<string>();
+  let failProjection = true;
+  const run = () =>
+    runWorkflow(
+      root,
+      id,
+      async (state) => {
+        origins.add(state.omegaId);
+        if (state.result && failProjection) throw Error("lost projection");
+      },
+      new AbortController().signal,
+      review,
+    );
+  try {
+    vi.mocked(commitCandidate).mockRejectedValueOnce(
+      Error("commit interrupted"),
+    );
+    await expect(run()).rejects.toThrow();
+    await expect(run()).rejects.toThrow();
+    failProjection = false;
+    await run();
+    expect(origins.size).toBe(1);
+    expect(propose).toHaveBeenCalledTimes(1);
+    expect(commitCandidate).toHaveBeenCalledTimes(2);
+    await expect(
+      runWorkflow(root, id, async () => {}, new AbortController().signal, {
+        ...review,
+        userId: "other",
+      }),
+    ).rejects.toThrow("binding changed");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+it("does not repeat an ambiguous model request when resuming", async () => {
+  vi.clearAllMocks();
+  const root = await mkdtemp(join(tmpdir(), "batops-unknown-"));
+  const id = randomUUID();
+  const run = () =>
+    runWorkflow(root, id, async () => {}, new AbortController().signal, {
+      repository: { id: 12, fullName: "example/demo" },
+      project: "demo",
+      userId: "owner",
+    });
+  try {
+    vi.mocked(propose).mockRejectedValueOnce(Error("connection lost"));
+    await expect(run()).rejects.toThrow();
+    await expect(run()).rejects.toThrow();
+    expect(propose).toHaveBeenCalledTimes(1);
+    expect(commitCandidate).not.toHaveBeenCalled();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

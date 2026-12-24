@@ -67,7 +67,7 @@ The current repository provides the web foundation and operations API:
 
 Repository registration stores configuration; it does not grant GitHub access.
 The [worker](docs/agent-integration.md) defaults to controlled fixtures. Opt-in review mode supports a single authorized TypeScript health module, isolated checks and local candidate commits.
-General repository repairs, automated publication and live overnight monitoring remain pending. Review mode reports missing exact-commit quality evidence as unverified.
+[Bounded CI schedules](docs/api.md#v2-bounded-ci-schedules) support opt-in discovery on one approved revision. General repairs, automated publication and live overnight acceptance remain pending. Review mode reports missing exact-commit quality evidence as unverified.
 
 ## Architecture
 

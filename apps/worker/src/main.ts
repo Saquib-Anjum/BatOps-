@@ -5,14 +5,16 @@ import { credentials, loadWorkerToken, required, sonar } from "./access.js";
 import { atomic } from "./omega.js";
 import { consume } from "./queue.js";
 import { reviewConfig } from "./review.js";
+import { discover } from "./scheduler.js";
 
 async function main() {
-  const ci = process.env.BATOPS_MODE === "ci";
+  const finding = process.env.BATOPS_MODE === "sonar";
+  const ci = finding || process.env.BATOPS_MODE === "ci";
   const review =
     ci || process.env.BATOPS_MODE === "review" ? reviewConfig(ci) : undefined;
   if (
     process.env.BATOPS_MODE &&
-    !["review", "ci", "fixture"].includes(process.env.BATOPS_MODE)
+    !["review", "ci", "fixture", "sonar"].includes(process.env.BATOPS_MODE)
   )
     throw Error("Invalid mode");
   const url = required(
@@ -23,9 +25,9 @@ async function main() {
   );
   if (!url || !id || !/^([a-f0-9]{8}-([a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(id))
     throw Error("Missing worker configuration");
-  if (review && !ci) {
+  if (review && (!ci || finding)) {
     await loadWorkerToken(process.cwd());
-    await credentials();
+    if (!finding) await credentials();
     sonar();
   }
   const db = database(url);
@@ -35,7 +37,9 @@ async function main() {
   try {
     console.log(
       ci
-        ? "Public CI review worker started"
+        ? finding
+          ? "Sonar review worker started"
+          : "Public CI review worker started"
         : review
           ? "Health review worker started"
           : "Controlled fixture worker started",
@@ -43,7 +47,20 @@ async function main() {
     let failures = 0;
     while (!stop.signal.aborted) {
       try {
-        const worked = await consume(db, id, "runs", stop.signal, review);
+        const schedules =
+          process.env.BATOPS_ENABLE_SCHEDULES === "true" &&
+          !!review?.ci &&
+          !finding;
+        const worked = await consume(
+          db,
+          id,
+          "runs",
+          stop.signal,
+          review,
+          schedules,
+        );
+        if (!worked && schedules && review && !stop.signal.aborted)
+          await discover(db, id, review, stop.signal);
         if (!worked && review && !stop.signal.aborted) {
           const bound = await db.repository.findFirst({
             where: {
@@ -51,7 +68,15 @@ async function main() {
               userId: review.userId,
               fullName: review.repository.fullName,
               ...(review.ci
-                ? { defaultBranch: review.ci.branch }
+                ? {
+                    defaultBranch: review.ci.branch,
+                    ...(finding
+                      ? {
+                          sonarProjectKey: review.project,
+                          allowedCategories: { has: "SONAR" },
+                        }
+                      : {}),
+                  }
                 : { sonarProjectKey: review.project }),
               OR: [
                 { githubRepositoryId: null },
@@ -66,7 +91,7 @@ async function main() {
               userId: review.userId,
               repositoryId: id,
               fullName: bound.fullName,
-              mode: ci ? "ci" : "review",
+              mode: finding ? "sonar" : ci ? "ci" : "review",
             });
         }
         failures = 0;

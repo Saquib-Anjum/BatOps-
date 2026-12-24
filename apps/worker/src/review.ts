@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { credentials, required, sonar } from "./access.js";
 import { createGitHubBroker } from "./broker.js";
 import { assessCandidate } from "./candidate.js";
+import { digest, receipt } from "./durable.js";
 import { propose, validateModule } from "./execution.js";
 import { checkCommit, commitCandidate } from "./workspace.js";
 
@@ -13,10 +14,16 @@ export function reviewConfig(ci = false) {
   return {
     userId: required("BATOPS_REVIEW_OWNER_ID"),
     repository: { id, fullName },
-    project: ci ? "" : required("SONAR_PROJECT_KEY"),
+    project:
+      ci && process.env.BATOPS_MODE !== "sonar"
+        ? ""
+        : required("SONAR_PROJECT_KEY"),
     ...(ci
       ? {
           ci: {
+            ...(process.env.BATOPS_MODE === "sonar"
+              ? { issueKey: required("BATOPS_SONAR_ISSUE_KEY") }
+              : {}),
             base: required("BATOPS_CI_BASE_SHA"),
             dependencies: required("BATOPS_CI_NODE_MODULES"),
             branch: required("BATOPS_CI_BRANCH"),
@@ -27,6 +34,7 @@ export function reviewConfig(ci = false) {
 }
 // Only the disposable integration runner supplies a local repository.
 export type Review = ReturnType<typeof reviewConfig> & {
+  task?: import("./sonar-task.js").SonarTask;
   checkedRun?: { url: string; failed: boolean };
   demo?: {
     prepare: (bare: string) => Promise<{ source: string; sha: string }>;
@@ -47,6 +55,7 @@ export type Result = {
     total: number;
     passed: number;
     previous: number;
+    baseline: { test: boolean; build: boolean; lint: boolean };
   };
   revision: string;
   branch: string;
@@ -114,12 +123,23 @@ export function reviewer(
       const { base, source } = await baseline();
       // Never reissue an ambiguous model call after a crash.
       const empty = join(dir, "model");
-      await mkdir(empty, { mode: 0o700 });
-      await writeFile(join(dir, "proposal.started"), new Date().toISOString(), {
-        flag: "wx",
-        mode: 0o600,
-      });
-      const change = await propose(empty, source, signal);
+      const change = await receipt(
+        dir,
+        "proposal",
+        digest([id, base, source]),
+        async () => {
+          await mkdir(empty, { mode: 0o700 });
+          await writeFile(
+            join(dir, "proposal.started"),
+            new Date().toISOString(),
+            {
+              flag: "wx",
+              mode: 0o600,
+            },
+          );
+          return propose(empty, source, signal);
+        },
+      );
       return {
         agent: "DarkKnight",
         ...(await commitCandidate(bare, id, base, source, change, signal)),
@@ -132,7 +152,10 @@ export function reviewer(
       );
       if (branch !== `batops/run-${id}` || !/^[a-f0-9]{40}$/.test(revision))
         throw Error("Invalid candidate");
-      const checks = await checkCommit(bare, revision, signal);
+      const key = digest([id, base, revision, config.project, repo.id]);
+      const checks = await receipt(dir, "validation", key, () =>
+        checkCommit(bare, revision, signal),
+      );
       if (config.demo) {
         await config.demo.observe("candidate", checks.accepts204);
       } else {
@@ -145,9 +168,11 @@ export function reviewer(
       }
       const evidence =
         checks.test && !config.demo
-          ? await sonar()
-              .gateForRevision(branch, revision)
-              .catch(() => null)
+          ? await receipt(dir, "quality", key, () =>
+              sonar()
+                .gateForRevision(branch, revision)
+                .catch(() => null),
+            )
           : null;
       const projectKey = config.project,
         repositoryId = String(repo.id);

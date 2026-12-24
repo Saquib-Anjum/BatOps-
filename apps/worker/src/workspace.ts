@@ -1,5 +1,6 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { atomicText } from "./durable.js";
 import { execute, minimal, validateModule, verify } from "./execution.js";
 
 const path = "src/health.ts";
@@ -84,6 +85,33 @@ export async function fetchBase(
   );
 }
 
+// CAS creates the local branch once. If a process died just after the
+// update, accept only a commit with exactly the intended tree and parent.
+export async function installCandidate(
+  dir: string,
+  ref: string,
+  revision: string,
+  base: string,
+  tree: string,
+  signal: AbortSignal,
+) {
+  const run = (args: string[]) => git(dir, args, signal);
+  const existing = (
+    await run(["for-each-ref", "--format=%(objectname)", ref])
+  ).trim();
+  if (!existing) {
+    await run(["update-ref", ref, revision, "0".repeat(40)]);
+    return revision;
+  }
+  if (
+    !sha.test(existing) ||
+    (await run(["show", "-s", "--format=%T %P", existing])).trim() !==
+      `${tree} ${base}`
+  )
+    throw Error("Conflicting local candidate");
+  return existing;
+}
+
 export async function commitCandidate(
   dir: string,
   id: string,
@@ -123,13 +151,20 @@ export async function commitCandidate(
     (await run(["diff", "--name-only", base, revision])) !== `${path}\n`
   )
     throw Error("Unexpected change");
-  await run(["update-ref", ref, revision, "0".repeat(40)]);
-  await writeFile(
-    join(dir, "..", "candidate.patch"),
-    await run(["diff", "--no-ext-diff", base, revision, "--", path]),
-    { flag: "wx", mode: 0o600 },
+  const installed = await installCandidate(
+    dir,
+    ref,
+    revision,
+    base,
+    tree,
+    signal,
   );
-  return { branch, revision };
+  await atomicText(
+    join(dir, ".."),
+    "candidate.patch",
+    await run(["diff", "--no-ext-diff", base, installed, "--", path]),
+  );
+  return { branch, revision: installed };
 }
 
 export async function checkCommit(

@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { database } from "@batops/database";
+import { sonar } from "./access.js";
 import { readRun } from "./ci-review.js";
 import { runWorkflow } from "./omega.js";
 import type { Review } from "./review.js";
+import { sonarTask } from "./sonar-task.js";
 
 type Db = ReturnType<typeof database>;
 const leaseMs = 30000;
@@ -37,27 +39,39 @@ export async function consume(
   root: string,
   signal: AbortSignal,
   review?: Review,
+  schedules = false,
 ) {
-  const prefix = review?.ci
-    ? "ci-"
-    : review?.demo
-      ? "demo-"
-      : review
-        ? "review-"
-        : "fixture-";
+  const issueKey = review?.ci?.issueKey;
+  const prefix = issueKey
+    ? "sonar-"
+    : review?.ci
+      ? "ci-"
+      : review?.demo
+        ? "demo-"
+        : review
+          ? "review-"
+          : "fixture-";
   const now = new Date(),
     leaseOwner = prefix + randomUUID();
   const job = await db.$transaction(async (tx) => {
     const eligible = {
       repositoryId,
+      ...(issueKey || !schedules || !review?.ci ? { scheduleId: null } : {}),
       ...(review
         ? {
             userId: review.userId,
             repository: {
               is: {
                 fullName: review.repository.fullName,
+                allowedCategories: {
+                  has: issueKey ? "SONAR" : review.ci ? "CI" : "HEALTH",
+                },
+                maxCostCents: null,
                 ...(review.ci
-                  ? { defaultBranch: review.ci.branch }
+                  ? {
+                      defaultBranch: review.ci.branch,
+                      ...(issueKey ? { sonarProjectKey: review.project } : {}),
+                    }
                   : { sonarProjectKey: review.project }),
                 OR: [
                   { githubRepositoryId: null },
@@ -109,11 +123,13 @@ export async function consume(
             patrolId: row.id,
             startedAt: now,
             status,
-            currentStep: review?.ci
-              ? "Inspect GitHub Actions run"
-              : review
-                ? "Inspect health module"
-                : "Fixture investigation",
+            currentStep: issueKey
+              ? "Inspect pinned Sonar issue"
+              : review?.ci
+                ? "Inspect GitHub Actions run"
+                : review
+                  ? "Inspect health module"
+                  : "Fixture investigation",
           },
         });
     await tx.activityEvent.create({
@@ -128,12 +144,28 @@ export async function consume(
             ? review.demo
               ? "Local demo review started"
               : review.ci
-                ? "Authorized CI review started"
+                ? issueKey
+                  ? "Authorized Sonar review started"
+                  : "Authorized CI review started"
                 : "Authorized health review started"
             : "Controlled fixture started",
       },
     });
-    return { run, userId: row.userId };
+    const schedule = row.scheduleId
+      ? await tx.patrolSchedule.findUniqueOrThrow({
+          where: { id: row.scheduleId },
+          include: { repository: true },
+        })
+      : null;
+    return {
+      run,
+      userId: row.userId,
+      expiresAt: row.expiresAt,
+      expectedRunUrl: row.expectedRunUrl,
+      stale:
+        schedule &&
+        schedule.policyVersion !== schedule.repository.policyVersion,
+    };
   });
   if (!job) return false;
   const { id, patrolId } = job.run;
@@ -146,7 +178,12 @@ export async function consume(
   const combined = AbortSignal.any([
     signal,
     abort.signal,
-    AbortSignal.timeout(review ? 240000 : 60000),
+    AbortSignal.timeout(
+      Math.min(
+        review ? 240000 : 60000,
+        job.expiresAt ? Math.max(1, +job.expiresAt - Date.now()) : 240000,
+      ),
+    ),
   ]);
   const heartbeat = setInterval(async () => {
     const time = new Date();
@@ -164,10 +201,24 @@ export async function consume(
       abort.abort();
     }
   }, 7500);
+  let projecting = false;
   try {
+    if (job.stale || (job.expiresAt && job.expiresAt <= new Date()))
+      throw Error("Schedule expired or policy changed");
     if (job.run.retryCount > 3) throw Error("Recovery limit");
-    if (review?.ci && job.run.status === "INVESTIGATING") {
+    if (review?.ci && issueKey) {
       const check = await readRun(review, combined);
+      if (check.failed) throw Error("CI failure requires separate review");
+      const snapshot = await sonar().snapshot(review.ci.branch, review.ci.base);
+      const task = {
+        ...sonarTask(review.project, issueKey, snapshot.issues),
+        analysisId: snapshot.analysisId,
+      };
+      review = { ...review, checkedRun: check, task };
+    } else if (review?.ci && job.run.status === "INVESTIGATING") {
+      const check = await readRun(review, combined);
+      if (job.expectedRunUrl && check.url !== job.expectedRunUrl)
+        throw Error("Scheduled run changed");
       review = { ...review, checkedRun: check };
       if (!check.failed) {
         const completedAt = new Date();
@@ -214,6 +265,7 @@ export async function consume(
       root,
       id,
       async ({ checkpoint, omegaId, result }) => {
+        projecting = true;
         combined.throwIfAborted();
         const done = checkpoint.phase === "finished";
         const repaired = checkpoint.completedNodeIds.includes("repair");
@@ -231,7 +283,9 @@ export async function consume(
             : repaired
               ? "Verify local candidate"
               : review.ci
-                ? "Generate CI repair"
+                ? issueKey
+                  ? "Generate Sonar repair"
+                  : "Generate CI repair"
                 : "Generate health fix"
           : done
             ? "Fixture completed"
@@ -272,13 +326,32 @@ export async function consume(
               data: {
                 repositoryId,
                 patrolId,
-                title: "GitHub Actions failed",
-                description:
-                  "The approved push run failed. BatOps reproduced a failing check and is preparing a local candidate.",
-                fingerprint: `ci-${review.ci.base}`,
-                severity: "HIGH",
+                ...(review.task
+                  ? {
+                      title: "Unused TypeScript import",
+                      description: review.task.diagnostic,
+                      source: "SONAR",
+                      sourceKey: review.task.key,
+                      ruleId: review.task.rule,
+                      sourceFile: review.task.file,
+                      sourceLine: review.task.line,
+                      fingerprint: `sonar-${review.task.key}`,
+                      severity: "LOW",
+                      affectedFiles: [review.task.file],
+                      rootCause: "Unused import reported by SonarQube",
+                      repairPlan: { ...review.task },
+                    }
+                  : {
+                      title: "GitHub Actions failed",
+                      description:
+                        "The approved push run failed. BatOps reproduced a failing check and is preparing a local candidate.",
+                      fingerprint: `ci-${review.ci.base}`,
+                      source: "CI",
+                      sourceKey: review.ci.base,
+                      severity: "HIGH",
+                      affectedFiles: [],
+                    }),
                 status: "GENERATING_FIX",
-                affectedFiles: [],
               },
             });
             await tx.workflowExecution.update({
@@ -296,6 +369,16 @@ export async function consume(
             : repaired
               ? "DarkKnight"
               : "BatSignal";
+          await tx.stageEvidence.create({
+            data: {
+              workflowExecutionId: id,
+              checkpointRef,
+              agentName,
+              step: currentStep,
+              status,
+              retryCount: existing.retryCount,
+            },
+          });
           if (!done)
             await tx.agentExecution.create({
               data: {
@@ -327,7 +410,7 @@ export async function consume(
             if (!result) throw Error("Missing verification");
             const ci = result.ci;
             const summary = ci
-              ? `GitHub Actions failed on ${ci.base}. Local build ${ci.build ? "passed" : "failed"}, tests ${ci.passed}/${ci.total} passed (previously ${ci.previous}), lint ${ci.lint ? "passed" : "failed"}. No changes published.`
+              ? `${review.task ? "Sonar flagged an unused import on" : "GitHub Actions failed on"} ${ci.base}. Local build ${ci.build ? "passed" : "failed"}, tests ${ci.passed}/${ci.total} passed (previously ${ci.previous}), lint ${ci.lint ? "passed" : "failed"}. No changes published.`
               : "";
             if (review.ci && (!ci || !existing.incidentId))
               throw Error("Missing CI evidence");
@@ -340,6 +423,13 @@ export async function consume(
                       description: summary,
                       affectedFiles: ci.files,
                       repairPlan: {
+                        ...(review.task
+                          ? {
+                              ...review.task,
+                              explanation:
+                                "Removed only the flagged type import. Resolution requires fresh analysis.",
+                            }
+                          : {}),
                         run: ci.url,
                         base: ci.base,
                         patch: ci.patch,
@@ -372,6 +462,33 @@ export async function consume(
                 attemptNumber: 1,
                 branchName: result.branch,
                 commitSha: result.revision,
+                ...(ci
+                  ? {
+                      baseSha: ci.base,
+                      checks: {
+                        create: [
+                          {
+                            phase: "BASELINE",
+                            revision: ci.base,
+                            total: ci.total,
+                            passed: ci.previous,
+                            testsOk: ci.baseline.test,
+                            buildOk: ci.baseline.build,
+                            lintOk: ci.baseline.lint,
+                          },
+                          {
+                            phase: "CANDIDATE",
+                            revision: result.revision,
+                            total: ci.total,
+                            passed: ci.passed,
+                            testsOk: result.test,
+                            buildOk: ci.build,
+                            lintOk: ci.lint,
+                          },
+                        ],
+                      },
+                    }
+                  : {}),
                 patchSummary: ci ? summary : "Local health range candidate",
                 changedFiles: ci?.files ?? ["src/health.ts"],
                 testStatus: result.test ? "PASSED" : "FAILED",
@@ -399,7 +516,7 @@ export async function consume(
                   ? "Demo candidate requires review"
                   : "Local candidate requires review",
                 content: ci
-                  ? `# CI review\n${ci.url}\n${summary}\nLocal candidate ${result.revision}\nChanged files: ${ci.files.join(", ")}\nSonar gate ${result.gate}. No PR performed.`
+                  ? `# ${review.task ? "Sonar" : "CI"} review\n${ci.url}\n${summary}\nLocal candidate ${result.revision}\nChanged files: ${ci.files.join(", ")}\nSonar gate ${result.gate}. No PR performed.`
                   : `# ${review.demo ? "Controlled demo" : "Health review"}
 Candidate ${result.revision}
 
@@ -419,12 +536,24 @@ HTTP status checks ${result.test ? "passed" : "failed"}. Sonar gate ${result.gat
               },
             });
         });
+        projecting = false;
       },
       combined,
       review,
     );
   } catch {
     if (signal.aborted || abort.signal.aborted) return true;
+    if (projecting && !combined.aborted && job.run.retryCount < 3) {
+      // The disk checkpoint is durable. Reclaim the same job after backoff
+      // instead of replacing successful evidence with a database failure.
+      await db.patrol.updateMany({
+        where: fence(),
+        data: {
+          leaseUntil: new Date(Date.now() + 3000 * 2 ** job.run.retryCount),
+        },
+      });
+      return true;
+    }
     await db.$transaction(async (tx) => {
       await tx.patrol.update({
         where: fence(),
@@ -438,12 +567,19 @@ HTTP status checks ${result.test ? "passed" : "failed"}. Sonar gate ${result.gat
       const run = await tx.workflowExecution.findUniqueOrThrow({
         where: { id },
       });
-      const failure = stoppedReview(
-        run.status,
-        !!review?.demo,
-        combined.aborted,
-        !!review?.ci,
-      );
+      const failure =
+        issueKey && run.status === "INVESTIGATING"
+          ? {
+              title: "Sonar investigation stopped",
+              description:
+                "Check project, analysis revision, approved issue, passing push run and sandbox.",
+            }
+          : stoppedReview(
+              run.status,
+              !!review?.demo,
+              combined.aborted,
+              !!review?.ci,
+            );
       const incident =
         review?.ci && run.incidentId
           ? await tx.incident.update({

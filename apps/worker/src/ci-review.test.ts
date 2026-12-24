@@ -47,3 +47,21 @@ it("rejects a different branch head before starting a repair", async () => {
     readRun(config, new AbortController().signal, get),
   ).rejects.toThrow("Unapproved");
 });
+it("requires an explicit exact Tirion proposal for the lint alias and rejects suppressions", () => {
+  const before = '"lint":"eslint src tests"';
+  const path = "package.json";
+  const files = new Map([
+    [path, `{"scripts":{${before}}}`],
+    ["src/task.ts", "return 0;"],
+    ["src/task.test.ts", "return 0;"],
+  ]);
+  const apply = (path: string, before: string, after: string) =>
+    editsFor(files, JSON.stringify([{ path, before, after }]));
+  expect(apply("src/task.ts", "0", "1").has(path)).toBe(false);
+  expect(
+    apply(path, before, `${before},"lint:ci":"eslint src tests"`).has(path),
+  ).toBe(true);
+  expect(() => apply(path, before, `${before},"lint:ci":"true"`)).toThrow();
+  expect(() => apply("src/task.ts", "0", "1 // @ts-ignore")).toThrow();
+  expect(() => apply("src/task.test.ts", "0", "1")).toThrow();
+});

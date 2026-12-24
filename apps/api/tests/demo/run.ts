@@ -14,18 +14,12 @@ import { renderDemo } from "../../../web/src/features/activity/render-demo.js";
 import { createApp } from "../../src/app.js";
 import { createAuth } from "../../src/auth.js";
 import { parseEnv } from "../../src/env.js";
+import { migrateFixture } from "../migrate.js";
 import { verifySSEReconnect } from "./network.js";
 
 const port = randomInt(55000, 60000);
 const pg = await PGlite.create();
-for (const name of ["202612170001_auth", "202612170002_operations"]) {
-  await pg.exec(
-    await readFile(
-      `packages/database/prisma/migrations/${name}/migration.sql`,
-      "utf8",
-    ),
-  );
-}
+await migrateFixture(pg);
 const socket = new PGLiteSocketServer({
   db: pg,
   maxConnections: 4,

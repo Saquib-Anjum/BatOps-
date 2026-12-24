@@ -1,5 +1,5 @@
 // Opt-in integration check. Live public GitHub and Tirion, disposable local DB.
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { database } from "@batops/database";
@@ -7,21 +7,12 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { required } from "../../../worker/src/access.js";
 import { consume } from "../../../worker/src/queue.js";
+import { migrateFixture } from "../migrate.js";
 
 const dependencies = required("BATOPS_CI_NODE_MODULES");
 const root = await mkdtemp(join(tmpdir(), "batops-public-ci-"));
 const pg = await PGlite.create();
-for (const migration of ["202612170001_auth", "202612170002_operations"]) {
-  await pg.exec(
-    await readFile(
-      new URL(
-        `../../../../packages/database/prisma/migrations/${migration}/migration.sql`,
-        import.meta.url,
-      ),
-      "utf8",
-    ),
-  );
-}
+await migrateFixture(pg);
 const port = 55000 + Math.floor(Math.random() * 5000);
 const server = new PGLiteSocketServer({ db: pg, host: "127.0.0.1", port });
 await server.start();

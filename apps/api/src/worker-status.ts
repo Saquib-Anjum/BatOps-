@@ -15,7 +15,7 @@ export async function idleWorker(
       !Number.isFinite(age) ||
       age < 0 ||
       age > 15000 ||
-      !["ci", "review"].includes(value.mode) ||
+      !["ci", "review", "sonar"].includes(value.mode) ||
       typeof value.repositoryId !== "string" ||
       typeof value.fullName !== "string"
     )

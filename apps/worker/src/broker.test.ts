@@ -1,6 +1,12 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { createGitHubBroker, createSonarBroker } from "./broker.js";
+import {
+  checkReader,
+  createGitHubBroker,
+  createSonarBroker,
+  parseRequiredChecks,
+  summarizeChecks,
+} from "./broker.js";
 import { execute, validateModule } from "./execution.js";
 import { reconcileDraft, submitApprovedDraft } from "./pull-request.js";
 
@@ -186,6 +192,16 @@ it("reuses a matching PR and blocks stale approvals", async () => {
       await reconcileDraft(runId, expected, evidence, approval, broker),
     ).toEqual(pr);
   expect(broker.createDraft).toHaveBeenCalledTimes(1);
+  // Simulate the server creating the draft but losing its response.
+  broker.existingPullRequest.mockResolvedValueOnce(null);
+  broker.createDraft.mockRejectedValueOnce(Error("response lost"));
+  await expect(
+    reconcileDraft(runId, expected, evidence, approval, broker),
+  ).rejects.toThrow("response lost");
+  expect(
+    await reconcileDraft(runId, expected, evidence, approval, broker),
+  ).toEqual(pr);
+  expect(broker.createDraft).toHaveBeenCalledTimes(2);
   await expect(
     reconcileDraft(
       runId,
@@ -216,4 +232,170 @@ it("rejects executable extras and stops overlong or noisy children", async () =>
       signal,
     ),
   ).rejects.toThrow();
+});
+
+it("requests only PR write authority and rejects excess or revoked grants", async () => {
+  const { draftBroker } = await import("./broker.js");
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const cfg = {
+    appId: 1,
+    installationId: 2,
+    privateKey: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    repository: { id: 3, fullName: "demo/app" },
+  };
+  const repo = { id: 3, full_name: "demo/app", default_branch: "main" };
+  let mode = "excess",
+    posted = 0;
+  const broker = await draftBroker(cfg, async (url, options) => {
+    if (String(url).endsWith("access_tokens")) {
+      const { permissions, repository_ids } = JSON.parse(String(options?.body));
+      expect(repository_ids).toEqual([3]);
+      expect(permissions.contents).toBe("read");
+      if (permissions.pull_requests === "write") {
+        if (mode === "revoked") return json({}, 403);
+        if (mode === "excess") permissions.contents = "write";
+      }
+      return json(
+        {
+          token: "fixture",
+          expires_at: new Date(Date.now() + 60000),
+          permissions,
+          repositories: [repo],
+        },
+        201,
+      );
+    }
+    if (String(url).endsWith("/pulls")) {
+      expect(JSON.parse(String(options?.body))).toMatchObject({
+        draft: true,
+        base: "main",
+      });
+      posted++;
+      return json({}, 201);
+    }
+    return json(repo);
+  });
+  const create = () =>
+    broker.create(randomUUID(), "main", "title", "body", async () => {
+      if (mode === "policy") throw Error("Revoked");
+    });
+  for (mode of ["excess", "revoked", "policy"])
+    await expect(create()).rejects.toThrow();
+  expect(posted).toBe(0);
+  mode = "approved";
+  await create();
+  expect(posted).toBe(1);
+});
+
+it("reads only complete checks on a stable open draft", async () => {
+  const repo = { id: 3, full_name: "demo/app" };
+  const pins = {
+    base: "main",
+    branchName: "repair",
+    baseSha: "b".repeat(40),
+    candidateSha: sha,
+  };
+  const permissions = {
+    contents: "read",
+    pull_requests: "read",
+    checks: "read",
+  };
+  let moved = false,
+    total = 1,
+    reads = 0;
+  let appId = 9;
+  let name = "build";
+  const read = await checkReader(
+    {
+      appId: 1,
+      installationId: 2,
+      repository: { id: 3, fullName: repo.full_name },
+      privateKey: generateKeyPairSync("rsa", { modulusLength: 2048 })
+        .privateKey.export({ type: "pkcs8", format: "pem" })
+        .toString(),
+    },
+    '[{"appId":9,"name":"build"}]',
+    async (url, options) => {
+      if (String(url).endsWith("access_tokens")) {
+        expect(JSON.parse(String(options?.body)).permissions).toEqual(
+          permissions,
+        );
+        return json(
+          {
+            permissions,
+            token: "fixture",
+            expires_at: new Date(Date.now() + 60000),
+            repositories: [repo],
+          },
+          201,
+        );
+      }
+      if (String(url).endsWith("/pulls/5")) {
+        reads++;
+        return json({
+          number: 5,
+          state: "open",
+          draft: true,
+          base: { repo, ref: "main", sha: pins.baseSha },
+          head: {
+            repo,
+            ref: "repair",
+            sha: moved && reads === 2 ? pins.baseSha : sha,
+          },
+        });
+      }
+      expect(String(url)).toContain(`/commits/${sha}/check-runs?`);
+      return json({
+        total_count: total,
+        check_runs: [
+          {
+            id: 1,
+            app: { id: appId },
+            name,
+            head_sha: sha,
+            status: "completed",
+            conclusion: "success",
+          },
+        ],
+      });
+    },
+  );
+  expect(await read(5, pins)).toBe("PASSED");
+  appId = 10;
+  expect(await read(5, pins)).toBe("UNKNOWN");
+  appId = 9;
+  name = "lint";
+  expect(await read(5, pins)).toBe("UNKNOWN");
+  name = "build";
+  total = 2;
+  await expect(read(5, pins)).rejects.toThrow();
+  total = 1;
+  reads = 0;
+  moved = true;
+  await expect(read(5, pins)).rejects.toThrow();
+});
+it("keeps absent or skipped checks unknown and prioritizes failures", () => {
+  const pending = { status: "queued", conclusion: null };
+  expect(summarizeChecks([])).toBe("UNKNOWN");
+  expect(
+    summarizeChecks([{ status: "completed", conclusion: "skipped" }]),
+  ).toBe("UNKNOWN");
+  expect(summarizeChecks([pending])).toBe("PENDING");
+  expect(
+    summarizeChecks([pending, { status: "completed", conclusion: "failure" }]),
+  ).toBe("FAILED");
+});
+
+it("rejects empty, invalid and duplicate required check identities", () => {
+  const entry = { appId: 9, name: "build" };
+  for (const rows of [
+    [],
+    [entry, entry],
+    [{ ...entry, name: " " }],
+    [{ ...entry, appId: 0 }],
+    [{ ...entry, extra: true }],
+    Array(101).fill(entry),
+  ]) {
+    expect(() => parseRequiredChecks(JSON.stringify(rows))).toThrow();
+  }
 });

@@ -95,20 +95,27 @@ enum Severity {
 }
 
 model Repository {
-  id                 String          @id @default(uuid())
+  schedules          PatrolSchedule[]
+  id                 String              @id @default(uuid())
   userId             String
-  user               User            @relation(fields: [userId], references: [id])
+  user               User                @relation(fields: [userId], references: [id])
   githubRepositoryId String?
   owner              String
   name               String
   fullName           String
-  defaultBranch      String          @default("main")
+  defaultBranch      String              @default("main")
   healthCheckUrl     String?
-  testCommand        String          @default("pnpm test")
-  buildCommand       String          @default("pnpm build")
+  testCommand        String              @default("pnpm test")
+  buildCommand       String              @default("pnpm build")
   sonarProjectKey    String?
-  monitoringEnabled  Boolean         @default(false)
-  createdAt          DateTime        @default(now())
+  publications       PublicationIntent[]
+  policyVersion      Int                 @default(0)
+  allowDrafts        Boolean             @default(false)
+  allowedCategories  String[]            @default(["CI", "HEALTH"])
+  attemptLimit       Int                 @default(3)
+  maxCostCents       Int?
+  monitoringEnabled  Boolean             @default(false)
+  createdAt          DateTime            @default(now())
   patrols            Patrol[]
   incidents          Incident[]
   prs                PullRequest[]
@@ -131,6 +138,12 @@ model Integration {
 }
 
 model Patrol {
+  scheduleId     String?
+  schedule       PatrolSchedule? @relation(fields: [scheduleId, repositoryId], references: [id, repositoryId])
+  discoveryKey   String?         @unique
+  expectedRunUrl String?
+  expiresAt      DateTime?
+
   id                 String              @id @default(uuid())
   userId             String
   user               User                @relation(fields: [userId], references: [id])
@@ -167,6 +180,11 @@ model Incident {
   title         String
   description   String
   severity      Severity
+  source        String?
+  sourceKey     String?
+  ruleId        String?
+  sourceFile    String?
+  sourceLine    Int?
   fingerprint   String
   status        State               @default(INCIDENT_DETECTED)
   rootCause     String?
@@ -179,8 +197,10 @@ model Incident {
   prs           PullRequest[]
 
   @@unique([patrolId, fingerprint])
+  @@unique([patrolId, source, sourceKey])
   @@unique([id, patrolId])
   @@unique([id, repositoryId])
+  @@index([repositoryId, source, sourceKey, resolvedAt])
 }
 
 model WorkflowExecution {
@@ -197,6 +217,7 @@ model WorkflowExecution {
   createdAt          DateTime         @default(now())
   startedAt          DateTime?
   completedAt        DateTime?
+  checkpoints        StageEvidence[]
   steps              AgentExecution[]
   events             ActivityEvent[]
   attempts           RepairAttempt[]
@@ -239,11 +260,14 @@ model ActivityEvent {
 }
 
 model RepairAttempt {
-  id                  String            @id @default(uuid())
+  id                  String             @id @default(uuid())
   incidentId          String
-  incident            Incident          @relation(fields: [incidentId], references: [id])
+  incident            Incident           @relation(fields: [incidentId], references: [id])
   workflowExecutionId String
-  workflow            WorkflowExecution @relation(fields: [workflowExecutionId], references: [id])
+  workflow            WorkflowExecution  @relation(fields: [workflowExecutionId], references: [id])
+  baseSha             String?
+  checks              CheckEvidence[]
+  publication         PublicationIntent?
   attemptNumber       Int
   branchName          String
   commitSha           String?
@@ -316,4 +340,105 @@ model UserSettings {
   timezone                String @default("Asia/Kolkata")
   notificationPreferences Json   @default("{}")
   defaultPatrolDuration   Int    @default(360)
+}
+
+model StageEvidence {
+  id                  String            @id @default(uuid())
+  workflowExecutionId String
+  workflow            WorkflowExecution @relation(fields: [workflowExecutionId], references: [id])
+  checkpointRef       String
+  agentName           String
+  step                String
+  status              State
+  retryCount          Int
+  createdAt           DateTime          @default(now())
+
+  @@unique([workflowExecutionId, checkpointRef])
+}
+
+model CheckEvidence {
+  attemptId String
+  attempt   RepairAttempt @relation(fields: [attemptId], references: [id])
+  phase     String
+  revision  String
+  total     Int
+  passed    Int
+  testsOk   Boolean
+  buildOk   Boolean
+  lintOk    Boolean
+
+  @@id([attemptId, phase])
+}
+
+enum PublicationState {
+  PENDING
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
+model PublicationIntent {
+  id            String            @id @default(uuid())
+  attemptId     String            @unique
+  attempt       RepairAttempt     @relation(fields: [attemptId], references: [id])
+  repositoryId  String
+  userId        String
+  repository    Repository        @relation(fields: [repositoryId, userId], references: [id, userId])
+  incidentId    String
+  candidateSha  String
+  baseSha       String
+  branchName    String
+  policyVersion Int
+  state         PublicationState  @default(PENDING)
+  createdAt     DateTime          @default(now())
+  decidedAt     DateTime?
+  revokedAt     DateTime?
+  operations    RemoteOperation[]
+
+  @@unique([repositoryId, incidentId, candidateSha])
+}
+
+model RemoteOperation {
+  intentId    String
+  intent      PublicationIntent @relation(fields: [intentId], references: [id])
+  kind        String
+  startedAt   DateTime          @default(now())
+  completedAt DateTime?
+  remoteId    String?
+
+  @@id([intentId, kind])
+}
+
+model PatrolSchedule {
+  id               String      @id @default(uuid())
+  userId           String
+  repositoryId     String
+  repository       Repository  @relation(fields: [repositoryId, userId], references: [id, userId])
+  policyVersion    Int
+  timezone         String
+  minuteOfDay      Int?
+  intervalMinutes  Int?
+  nextAt           DateTime
+  endsAt           DateTime
+  stoppedAt        DateTime?
+  remainingChecks  Int
+  remainingRepairs Int
+  failures         Int         @default(0)
+  observations     Discovery[]
+  patrols          Patrol[]
+
+  @@unique([id, repositoryId])
+  @@index([repositoryId, stoppedAt, nextAt])
+}
+
+model Discovery {
+  scheduleId String
+  schedule   PatrolSchedule @relation(fields: [scheduleId], references: [id])
+  slot       DateTime
+  observedAt DateTime
+  outcome    String
+  runUrl     String?
+  patrolId   String?
+
+  @@id([scheduleId, slot])
 }

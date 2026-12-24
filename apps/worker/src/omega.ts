@@ -1,9 +1,10 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+
 import {
   appendFile,
   lstat,
   mkdir,
-  open,
+  readdir,
   readFile,
   rename,
 } from "node:fs/promises";
@@ -40,32 +41,18 @@ export const graph: AgentWorkflow = {
   outputNodeId: "repair",
 };
 
-export async function atomic(dir: string, name: string, value: unknown) {
-  const tmp = join(dir, randomUUID());
-  const file = await open(tmp, "wx", 0o600);
-  try {
-    await file.writeFile(JSON.stringify(value));
-    await file.sync();
-  } finally {
-    await file.close();
-  }
-  await rename(tmp, join(dir, name));
-  const folder = await open(dir, "r");
-  try {
-    await folder.sync();
-  } finally {
-    await folder.close();
-  }
-}
+export { atomic } from "./durable.js";
+
+import { atomic, digest, receipt } from "./durable.js";
 
 type Saved = {
   runId: string;
   version: string;
   omegaId: string;
+  segmentId?: string;
+  binding?: string;
   checkpoint: AgentWorkflowCheckpoint;
 };
-const digest = (saved: Saved) =>
-  createHash("sha256").update(JSON.stringify(saved)).digest("hex");
 async function load(
   dir: string,
   id: string,
@@ -110,18 +97,78 @@ export async function runWorkflow(
   const workflow = live
     ? {
         ...graph,
-        id: review?.ci
-          ? "batops-ci-v1"
-          : review?.demo
-            ? "batops-demo-v1"
-            : "batops-health-v1",
-        name: review?.ci ? "GitHub Actions review" : "Health range review",
+        id: review?.task
+          ? "batops-sonar-v1"
+          : review?.ci
+            ? "batops-ci-v1"
+            : review?.demo
+              ? "batops-demo-v1"
+              : "batops-health-v1",
+        name: review?.task
+          ? "Sonar review"
+          : review?.ci
+            ? "GitHub Actions review"
+            : "Health range review",
       }
     : graph;
   const previous = await load(dir, runId, workflow.id);
+  async function investigate() {
+    if (!live) throw Error("No review configured");
+    // No completed investigation exists. Retain a partial fetch for diagnosis.
+    // Never move a repository that might already hold a repair.
+    const names = await readdir(dir);
+    if (
+      names.some((n) =>
+        [
+          "model",
+          "repair.json",
+          "proposal.started",
+          "proposal.receipt.json",
+          "repair.receipt.json",
+        ].includes(n),
+      )
+    )
+      throw Error("Missing investigation history");
+    if (names.includes("repository.git"))
+      await rename(
+        join(dir, "repository.git"),
+        join(dir, `partial-${randomUUID()}.git`),
+      );
+    return live.investigate();
+  }
+  const binding = digest([
+    runId,
+    workflow.id,
+    review?.userId,
+    review?.repository.id,
+    review?.repository.fullName,
+    review?.project,
+    review?.ci?.base,
+    review?.ci?.branch,
+    review?.ci?.dependencies,
+    ...(review?.task ? [review.task] : []),
+  ]);
+  if (previous?.binding && previous.binding !== binding)
+    throw Error("Review binding changed");
+  async function verifyHandoff(stage: "investigation" | "repair") {
+    const value = await receipt(dir, stage, binding, async () => {
+      throw Error("Missing handoff");
+    });
+    if (
+      (await readFile(join(dir, `${stage}.json`), "utf8")) !==
+      JSON.stringify(value)
+    )
+      throw Error("Invalid handoff");
+  }
   async function publish(saved: Saved) {
     if (live && saved.checkpoint.phase === "finished") {
-      const result = await live.finish();
+      if (saved.binding) {
+        await verifyHandoff("investigation");
+        await verifyHandoff("repair");
+      }
+      const result = await receipt(dir, "verification", binding, () =>
+        live.finish(),
+      );
       await atomic(dir, "verification.json", result);
       await project({ ...saved, result });
     } else await project(saved);
@@ -149,6 +196,11 @@ export async function runWorkflow(
       throw Error("Fixture artifact mismatch");
   }
   if (previous) {
+    if (live && previous.binding) {
+      await verifyHandoff("investigation");
+      if (previous.checkpoint.completedNodeIds.includes("repair"))
+        await verifyHandoff("repair");
+    }
     if (!live) {
       await check("investigation.json", investigation);
       if (
@@ -170,18 +222,30 @@ export async function runWorkflow(
       await log("started", agent.id);
       if (live) {
         if (agent.id === "BatSignal") {
-          const plan = await live.investigate();
+          const plan = await receipt(
+            dir,
+            "investigation",
+            binding,
+            investigate,
+          );
           await atomic(dir, "investigation.json", plan);
           return { content: plan.finding };
         }
         if (
           agent.id !== "DarkKnight" ||
           !JSON.stringify(messages).includes(
-            review?.ci ? "failed-ci" : "incorrect-health-range",
+            review?.task
+              ? "unused-import"
+              : review?.ci
+                ? "failed-ci"
+                : "incorrect-health-range",
           )
         )
           throw Error("Missing investigation");
-        const change = await live.repair();
+        if (!previous || previous.binding) await verifyHandoff("investigation");
+        const change = await receipt(dir, "repair", binding, () =>
+          live.repair(),
+        );
         await atomic(dir, "repair.json", change);
         return { content: change.revision };
       }
@@ -204,11 +268,13 @@ export async function runWorkflow(
     agents: ["BatSignal", "DarkKnight"].map((id) => ({
       id,
       name: id,
-      instructions: review?.ci
-        ? "Review the approved failed push run"
-        : live
-          ? "Review the authorized health module"
-          : "Controlled fixture only",
+      instructions: review?.task
+        ? "Review the approved unused type import"
+        : review?.ci
+          ? "Review the approved failed push run"
+          : live
+            ? "Review the authorized health module"
+            : "Controlled fixture only",
       model,
     })),
     maxConcurrency: 1,
@@ -217,13 +283,17 @@ export async function runWorkflow(
       const saved = {
         runId,
         version: workflow.id,
-        omegaId: workflowRunId,
+        omegaId: previous?.omegaId ?? workflowRunId,
+        segmentId: workflowRunId,
+        binding: live && (!previous || previous.binding) ? binding : undefined,
         checkpoint,
       };
+      if (checkpoint.phase === "failed" || checkpoint.phase === "waiting") {
+        await log(checkpoint.phase);
+        throw Error("Workflow stopped");
+      }
       await atomic(dir, "checkpoint.json", { saved, checksum: digest(saved) });
       await log(checkpoint.phase);
-      if (checkpoint.phase === "failed" || checkpoint.phase === "waiting")
-        throw Error("Workflow stopped");
       if (!live && checkpoint.phase === "finished") {
         await check("investigation.json", investigation);
         await check("repair.json", repair);
@@ -242,7 +312,7 @@ export async function runWorkflow(
   const result = previous
     ? await runner.resume(workflow, input, {
         checkpoint: previous.checkpoint,
-        runId: previous.omegaId,
+        runId: previous.segmentId ?? previous.omegaId,
       })
     : await runner.run(workflow, input);
   if (result.status !== "succeeded") throw Error("Workflow failed");

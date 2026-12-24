@@ -24,7 +24,7 @@ For local development use `pnpm dev:worker` at the workspace root after configur
 
 ## Validation and review
 
-BatSignal runs strict TypeScript compilation, Vitest and ESLint in separate network-isolated processes. DarkKnight passes bounded public TypeScript and diagnostics to tool-disabled Tirion. Only unique edits to existing src TypeScript files are accepted. The broker can add the missing lint:ci alias for the supported ESLint command. It creates a local commit and checks it against the unchanged tests. This mode does not execute arbitrary package scripts or run a coverage threshold. It makes one proposal per patrol. A missing sandbox, failed check, interrupted model call or unavailable provider requires review. No automatic pushes, PRs, merges or deployments occur. Sonar is unverified for local CI commits.
+BatSignal runs strict TypeScript compilation, Vitest and ESLint in separate network-isolated processes. DarkKnight passes bounded public TypeScript and diagnostics to tool-disabled Tirion. Only unique edits to existing src TypeScript files are accepted. Tirion can explicitly propose a missing lint:ci alias. The broker only accepts an exact duplicate of the supported ESLint command. It creates a local commit and checks it against the unchanged tests. This mode does not execute arbitrary package scripts or run a coverage threshold. It makes one proposal per patrol. A missing sandbox, failed check, interrupted model call or unavailable provider requires review. No automatic pushes, PRs, merges or deployments occur. Sonar is unverified for local CI commits.
 
 Use **Incidents → View incident → Show code changes** to review the patch and verification summary. Check the base revision before applying a downloaded diff. A passing candidate still requires review. A failed candidate is shown with its check results.
 
@@ -38,3 +38,11 @@ flock -n -F apps/worker/runs/worker.lock node --import tsx apps/api/tests/demo/c
 ```
 
 The check prints the temporary workspace, test totals and local commit. The integration check intentionally requires the failing demo commit to remain the default branch head. Public GitHub API rate limits apply.
+
+## Phase 5 Sonar review preview
+
+Use the public project settings above with BATOPS_MODE=sonar, schedules off and a disposable development database. On AWS set SONAR_ORGANIZATION, SONAR_PROJECT_KEY, SONAR_TOKEN and BATOPS_SONAR_ISSUE_KEY. Save the matching project key on the owned repository and enable SONAR in its versioned allowedCategories policy. Keep maxCostCents null because metered spending limits are unsupported. Start one worker with `pnpm dev:worker` and queue one immediate patrol. This dedicated worker treats eligible unscheduled jobs for that repository as requests for the pinned issue. Stop it before switching modes.
+
+The latest push and local baseline must pass. The worker checks the latest branch analysis against the approved SHA before and after fetching open issues. The current allowlist covers one MINOR or INFO typescript:S1128 issue on a standalone single-name type import. Unsupported diagnostics are withheld. Only exact removal of that line can proceed to candidate checks. A missing analysis, changed binding or unsupported task stops for review. The local candidate remains unverified. No scan, remote write or merge is initiated.
+
+The read-only broker comparison requires separate baseline and candidate branches. It reports the gate separately from new and absent issue occurrences. Cross-branch matching by rule and file is approximate. Absence alone cannot establish resolution. The worker does not yet poll remote candidate analyses.

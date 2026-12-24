@@ -12,7 +12,7 @@ pnpm db:generate
 pnpm demo:recovery
 ```
 
-This command sends the bounded demo function to Tirion once. It applies the two committed migrations only to a disposable database, signs up a temporary user, registers a demo repository, and schedules one patrol. The API and workers use separate database connections. No deployed API or production database is needed.
+This command sends the bounded demo function to Tirion once. It applies all migrations in the checkout only to a disposable database, signs up a temporary user, registers a demo repository, and schedules one patrol. The API and workers use separate database connections. No deployed API or production database is needed.
 
 The worker tests the original file in Bubblewrap and serves a loopback /health response based on how the function classified 204. The initial response must be 503. Tirion proposes a change, which is committed in the disposable bare repository. After the native final checkpoint and before the dashboard report transaction, the child receives SIGKILL. The parent waits for actual lease expiry and launches a fresh worker. Recovery verifies the saved Git revision again and requires HTTP 200.
 

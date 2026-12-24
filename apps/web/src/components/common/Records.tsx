@@ -45,6 +45,21 @@ export function Records({
             <PatrolCard item={item} action={action} />
           ) : url.startsWith("repositories") ? (
             <RepositoryCard item={item} />
+          ) : url.startsWith("reports") ? (
+            <div className="chronicle-preview">
+              <small>
+                {typeof item.createdAt === "string" &&
+                  new Date(item.createdAt).toLocaleString()}
+              </small>
+              <h4>{String(item.summary ?? "Morning report")}</h4>
+              <p>
+                {String(item.incidentCount ?? "—")} incidents ·{" "}
+                {String(item.prCount ?? "—")} pull requests
+              </p>
+              <Link to={`/dashboard/reports/${encodeURIComponent(item.id)}`}>
+                Open Gotham Chronicle →
+              </Link>
+            </div>
           ) : (
             <Fields item={item} />
           )}

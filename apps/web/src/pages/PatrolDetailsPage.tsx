@@ -115,6 +115,12 @@ export function PatrolDetailsPage({
               <p className="report-text">
                 {String(report.content ?? report.summary)}
               </p>
+              <Link
+                className="btn"
+                to={`/dashboard/reports/${encodeURIComponent(report.id)}`}
+              >
+                Open Gotham Chronicle
+              </Link>
               <a
                 className="btn alt"
                 href={`${apiBase}reports/${report.id}/export`}

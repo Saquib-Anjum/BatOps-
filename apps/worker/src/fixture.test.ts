@@ -37,3 +37,35 @@ it("replays finished projection without rerunning agents and rejects damaged evi
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it.each([1, 2, 3])(
+  "resumes Omega after losing projection %i without repeating prior agents",
+  async (boundary) => {
+    const root = await mkdtemp(join(tmpdir(), "omega-stop-"));
+    try {
+      const checkpoints: string[] = [],
+        origins = new Set<string>();
+      let stop = true;
+      const run = () =>
+        runWorkflow(root, "interrupt", async (state) => {
+          origins.add(state.omegaId);
+          checkpoints.push(state.checkpoint.id);
+          if (stop && checkpoints.length === boundary)
+            throw Error("projection interrupted");
+        });
+      await expect(run()).rejects.toThrow();
+      stop = false;
+      await run();
+      expect(origins.size).toBe(1);
+      expect(checkpoints[boundary - 1]).toBe(checkpoints[boundary]);
+      expect(new Set(checkpoints).size).toBe(3);
+      const history = await readFile(
+        join(root, "interrupt", "events.jsonl"),
+        "utf8",
+      );
+      expect(history.match(/"event":"started"/g)).toHaveLength(2);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);

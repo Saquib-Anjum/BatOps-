@@ -1,0 +1,190 @@
+.chronicle-preview h4 {
+  margin: 0.5rem 0;
+  font-size: 1.1rem;
+}
+.chronicle-preview {
+  margin-bottom: 0.75rem;
+}
+.console .chronicle {
+  --gc-gold: #dfbd78;
+  --gc-border: #38342c;
+  padding: 0;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  background: #101011;
+  border-color: var(--gc-border);
+}
+.chronicle :is(section, .chronicle__masthead) {
+  padding: clamp(18px, 4vw, 38px);
+  border-top: 1px solid var(--gc-border);
+}
+.chronicle .chronicle__masthead {
+  background:
+    radial-gradient(ellipse at top right, #49391b66, transparent 65%), #151514;
+  border-top: 3px solid var(--gc-gold);
+  border-radius: 12px 12px 0 0;
+}
+.chronicle .chronicle__masthead h3 {
+  font:
+    500 clamp(2rem, 5vw, 3.8rem) / 1.1 Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  margin: 1rem 0;
+  color: #fff8e9;
+}
+.chronicle .actions {
+  margin-top: 1.25rem;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+.chronicle :is(a, summary, .chronicle__timeline strong) {
+  color: var(--gc-gold);
+}
+.chronicle a:hover {
+  text-decoration: underline;
+}
+.chronicle :focus-visible {
+  outline: 2px solid var(--gc-gold);
+  outline-offset: 4px;
+}
+.chronicle :is(small, time, dt, code) {
+  font:
+    0.8rem / 1.6 "JetBrains Mono",
+    monospace;
+  color: #c6c2b9;
+}
+.chronicle h4 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0 0 1rem;
+}
+.chronicle h5 {
+  font-size: 1.1rem;
+  margin: 0.6rem 0;
+}
+.chronicle-evidence h4 {
+  margin: 1.6rem 0 0.75rem;
+  font-size: 1rem;
+}
+.chronicle .record {
+  background: #171718;
+  padding: 1.2rem;
+  border: 1px solid var(--gc-border);
+  border-radius: 10px;
+}
+.chronicle .record:last-child {
+  margin-bottom: 0;
+}
+.chronicle pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+.console .chronicle__timeline {
+  list-style: none;
+  padding: 0 0 0 0.4rem;
+  margin: 1.6rem 0 0;
+}
+.console .chronicle__timeline li {
+  position: relative;
+  padding: 0 0 1.6rem 1.6rem;
+}
+.console .chronicle__timeline li:last-child {
+  padding-bottom: 0;
+}
+.console .chronicle__timeline li:not(:last-child)::before {
+  position: absolute;
+  top: 0.5rem;
+  bottom: -0.5rem;
+  left: 0;
+  width: 1px;
+  background: var(--gc-border);
+  content: "";
+}
+.console .chronicle__timeline li::after {
+  position: absolute;
+  top: 0.35rem;
+  left: -0.22rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid var(--gc-gold);
+  background: #101011;
+  transform: rotate(45deg);
+  content: "";
+}
+.console .chronicle__timeline .row {
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.console .chronicle__timeline p {
+  margin: 0.4rem 0;
+}
+.chronicle__briefing {
+  background: linear-gradient(90deg, #dfbd780b, transparent);
+}
+.chronicle__content {
+  white-space: pre-wrap;
+  max-width: 80ch;
+  line-height: 1.85;
+  border-left: 2px solid var(--gc-gold);
+  padding-left: 1rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chronicle a {
+    transition: color 150ms ease;
+  }
+  .chronicle a:hover {
+    color: #fff6dc;
+  }
+}
+@media print {
+  body:has(.chronicle)
+    :is(
+      .console > aside,
+      .console > main > .top,
+      .content > :not(.chronicle),
+      .chronicle .actions
+    ) {
+    display: none;
+  }
+  body:has(.chronicle),
+  .console:has(.chronicle),
+  .console:has(.chronicle) .content,
+  .console .chronicle,
+  body:has(.chronicle) .console .content .chronicle * {
+    color: #111;
+    background: white;
+    animation: none;
+    box-shadow: none;
+  }
+  .console:has(.chronicle),
+  .console:has(.chronicle) .content {
+    display: block;
+    width: 100%;
+    padding: 0;
+  }
+  .chronicle :is(h3, h4, h5) {
+    break-after: avoid;
+  }
+  .chronicle :is(li, dl) {
+    break-inside: avoid;
+  }
+  .chronicle :is(section, .chronicle__masthead) {
+    padding: 12pt;
+  }
+}
+.console .chronicle__timeline {
+  --gc-gold: #dfbd78;
+  --gc-border: #38342c;
+  overflow-wrap: anywhere;
+}
+.console .chronicle__timeline summary {
+  padding: 0;
+}
+.console .chronicle__timeline summary strong {
+  color: var(--gc-gold);
+}
+.console .chronicle__timeline summary time {
+  margin: 0.35rem 0;
+  font-size: 0.8rem;
+}

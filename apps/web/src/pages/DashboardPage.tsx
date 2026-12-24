@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Fields } from "../components/common/Fields";
 import { Records } from "../components/common/Records";
+import { ActivityFeed } from "../components/dashboard/ActivityFeed";
 import { StatCard } from "../components/dashboard/StatCard";
 import { IncidentChart } from "../features/incidents/components/IncidentChart";
 import { PublicChecks } from "../features/incidents/components/PublicChecks";
@@ -84,7 +85,14 @@ export function DashboardPage({
       <article>
         <h3>Active patrol</h3>
         {data.activePatrol ? (
-          <Fields item={data.activePatrol} />
+          <>
+            <Fields item={data.activePatrol} />
+            <ActivityFeed
+              key={data.activePatrol.id}
+              repo=""
+              patrolId={data.activePatrol.id}
+            />
+          </>
         ) : (
           <p>
             No patrol is running for your account. Check Night Patrol for drafts
@@ -96,7 +104,7 @@ export function DashboardPage({
       <Link to="/dashboard/incidents">View all incidents</Link>
       <AgentsPage />
       <Records url="quality/reports?limit=1" title="Latest quality check" />
-      <Records url="reports?limit=1" title="Latest morning report" />
+      <Records url="reports?limit=1" title="Latest Gotham Chronicle" />
     </>
   );
 }
